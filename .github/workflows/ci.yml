@@ -67,7 +67,10 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Start Nextcloud with Assistant + fake AI providers
-        run: docker compose -f docker/docker-compose.yml up -d --wait --wait-timeout 600
+        run: |
+          # Docker Hub occasionally times out; retry the pull.
+          for i in 1 2 3 4; do docker compose -f docker/docker-compose.yml pull && break; sleep 20; done
+          docker compose -f docker/docker-compose.yml up -d --wait --wait-timeout 600
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -103,7 +106,10 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Start Nextcloud with Assistant + fake AI providers
-        run: docker compose -f docker/docker-compose.yml up -d --wait --wait-timeout 600
+        run: |
+          # Docker Hub occasionally times out; retry the pull.
+          for i in 1 2 3 4; do docker compose -f docker/docker-compose.yml pull && break; sleep 20; done
+          docker compose -f docker/docker-compose.yml up -d --wait --wait-timeout 600
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
