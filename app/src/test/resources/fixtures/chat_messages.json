@@ -1,0 +1,1 @@
+[{"id":2,"session_id":1,"role":"human","content":"Hello there","timestamp":1700000001,"ocp_task_id":0,"sources":"[]","attachments":[]},{"id":3,"session_id":1,"role":"assistant","content":"Fake core:text2text:chat result for: Hello there","timestamp":1797014122,"ocp_task_id":1,"sources":"[]","attachments":[]}]

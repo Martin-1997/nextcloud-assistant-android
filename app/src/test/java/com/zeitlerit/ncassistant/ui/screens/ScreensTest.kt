@@ -1,0 +1,126 @@
+package com.zeitlerit.ncassistant.ui.screens
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.zeitlerit.ncassistant.TestServer
+import com.zeitlerit.ncassistant.TestServer.Companion.ocs
+import com.zeitlerit.ncassistant.data.repository.ChatRepository
+import com.zeitlerit.ncassistant.data.repository.TaskRepository
+import com.zeitlerit.ncassistant.fakes.FakeLocalFiles
+import com.zeitlerit.ncassistant.fakes.FakeVoiceRecorder
+import com.zeitlerit.ncassistant.ui.chat.ChatScreen
+import com.zeitlerit.ncassistant.ui.chat.ChatViewModel
+import com.zeitlerit.ncassistant.ui.task.TaskScreen
+import com.zeitlerit.ncassistant.ui.task.TaskViewModel
+import com.zeitlerit.ncassistant.ui.theme.AssistantTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** Renders the real screens on the JVM (Robolectric) against a [TestServer]. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class ScreensTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val server = TestServer()
+
+    @After
+    fun tearDown() = server.close()
+
+    private val types =
+        runBlocking {
+            server.enqueue("GET /ocs/v2.php/apps/assistant/api/v1/task-types", TestServer.fixture("task_types.json"))
+            TaskRepository(server.api).taskTypes()
+        }
+
+    @Test
+    fun taskScreenRunsATaskAndShowsTheResult() {
+        val type = types.first { it.id == "core:text2text" }
+        server.always("GET /ocs/v2.php/apps/assistant/api/v1/tasks", ocs("""{"tasks":[]}"""))
+        server.enqueue(
+            "POST /ocs/v2.php/taskprocessing/schedule",
+            ocs(
+                """{"task":{"id":7,"type":"core:text2text","status":"STATUS_SCHEDULED","appId":"assistant","input":{"input":"Hi"},"output":null}}""",
+            ),
+        )
+        server.always(
+            "GET /ocs/v2.php/taskprocessing/task/7",
+            ocs(
+                """{"task":{"id":7,"type":"core:text2text","status":"STATUS_SUCCESSFUL","appId":"assistant","input":{"input":"Hi"},"output":{"output":"Generated answer"}}}""",
+            ),
+        )
+        val vm = TaskViewModel(TaskRepository(server.api), FakeLocalFiles(), FakeVoiceRecorder())
+
+        compose.setContent {
+            AssistantTheme {
+                TaskScreen(type = type, serverUrl = "https://cloud.example.com", sharedText = null, onSharedTextConsumed = {
+                }, onOpenDrawer = {}, viewModel = vm)
+            }
+        }
+
+        compose.onNodeWithText("Generate text").assertExists()
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("field-input"))).performTextInput("Hi")
+        compose.onNodeWithTag("run-task").performClick()
+        compose.waitUntilExactlyOneExists(hasText("Generated answer"), TIMEOUT)
+    }
+
+    @Test
+    fun taskScreenShowsEnumOptionsOfTranslate() {
+        val type = types.first { it.id == "core:text2text:translate" }
+        server.always("GET /ocs/v2.php/apps/assistant/api/v1/tasks", ocs("""{"tasks":[]}"""))
+        val vm = TaskViewModel(TaskRepository(server.api), FakeLocalFiles(), FakeVoiceRecorder())
+
+        compose.setContent {
+            AssistantTheme {
+                TaskScreen(type = type, serverUrl = "", sharedText = null, onSharedTextConsumed = {}, onOpenDrawer = {}, viewModel = vm)
+            }
+        }
+
+        compose.onNodeWithTag("field-origin_language").assertExists()
+        compose.onNodeWithTag("field-target_language").assertExists()
+    }
+
+    @Test
+    fun chatScreenSendsAMessageAndShowsTheAnswer() {
+        val chat = "/ocs/v2.php/apps/assistant/chat"
+        server.always("GET $chat/sessions", "[]")
+        server.enqueue("PUT $chat/new_session", """{"session":{"id":5,"user_id":"u","title":null,"timestamp":1700000000}}""")
+        server.enqueue(
+            "PUT $chat/new_message",
+            """{"id":10,"session_id":5,"role":"human","content":"Hello","timestamp":1700000001,"ocp_task_id":0,"sources":"[]","attachments":[]}""",
+        )
+        server.enqueue("GET $chat/generate", """{"taskId":77}""")
+        server.enqueue(
+            "GET $chat/check_generation",
+            """{"id":11,"session_id":5,"role":"assistant","content":"Hi there!","timestamp":1700000002,"ocp_task_id":77,"sources":"[]","attachments":[]}""",
+        )
+        val vm = ChatViewModel(ChatRepository(server.api) { 1_700_000_000 })
+
+        compose.setContent { AssistantTheme { ChatScreen(onOpenDrawer = {}, viewModel = vm) } }
+
+        compose.waitUntilExactlyOneExists(hasText("Ask the assistant anything."), TIMEOUT)
+        compose.onNodeWithTag("chat-input").performTextInput("Hello")
+        compose.onNodeWithTag("chat-send").performClick()
+        compose.waitUntilExactlyOneExists(hasText("Hi there!"), TIMEOUT)
+        compose.onNodeWithTag("message-human").assertExists()
+    }
+
+    private companion object {
+        const val TIMEOUT = 10_000L
+    }
+}

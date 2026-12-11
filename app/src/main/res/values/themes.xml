@@ -1,0 +1,4 @@
+<resources>
+    <!-- Compose owns the real color scheme (ui/theme/Theme.kt). -->
+    <style name="Theme.Assistant" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

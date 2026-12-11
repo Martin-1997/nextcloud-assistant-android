@@ -1,0 +1,99 @@
+# Nextcloud Assistant for Android
+
+An Android client for the [Nextcloud Assistant](https://github.com/nextcloud/assistant) app.
+All AI processing happens on your own Nextcloud server, using the providers your administrator configured.
+
+<p>
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/chat.png" width="200">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/task.png" width="200">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/login.png" width="200">
+</p>
+
+## Features
+
+- **Chat with AI**: conversations, history, regenerate, rename/delete, generated titles,
+  confirm/reject Context Agent actions
+- **Every task type the server offers** (generate text, summarize, headline, topics, reformulate,
+  translate, context write, image and sticker generation, speech-to-text, …). Forms are built from
+  the server's task type shapes (text, number, enum, files, images, audio, lists), so new types
+  work without an app update
+- File/image upload, audio recording, import text from documents
+- Results: copy, share, open, save to Nextcloud, public share link
+- History per task type, cancel, "notify me when ready" (Nextcloud notification)
+- "Share → Nextcloud Assistant" from any app
+- Login like the Nextcloud Files app: **Login Flow v2** or **SSO with the Files app account**
+- Server theming color
+
+Requirements: Nextcloud 32+, the Assistant app, and at least one TaskProcessing provider.
+
+## Architecture
+
+Kotlin, Jetpack Compose (Material 3), MVVM, Hilt, Retrofit/OkHttp, kotlinx.serialization.
+
+```
+data/api        Retrofit API (core TaskProcessing, Assistant OCS API, chat API) + DTOs
+data/auth       Login Flow v2, Files-app SSO, encrypted credential storage
+data/network    AuthInterceptor (server URL + Basic auth), SSO request relay
+data/repository TaskRepository, ChatRepository, ThemeRepository
+domain          Task types/shapes, dynamic form model, chat models
+ui              Compose screens (login, main drawer, task, chat, about)
+```
+
+## Development
+
+```bash
+./gradlew assembleDebug          # build
+./gradlew ktlintCheck detekt lintDebug
+./gradlew testDebugUnitTest      # unit + Robolectric UI tests
+```
+
+### Local Nextcloud test instance
+
+`docker/` contains Nextcloud 32 with the Assistant app and a patched `testing` app that provides
+fake AI providers (text, chat, summary, headline, topics, reformulate, translate, image,
+speech-to-text), so no real LLM is needed.
+
+```bash
+docker compose -f docker/docker-compose.yml up -d --wait
+# http://localhost:18081 (emulator: http://10.0.2.2:18081)
+# users: admin/admin, testuser/Assistant-Test-2026!
+
+# Live API tests against it
+NC_TEST_URL=http://localhost:18081 NC_TEST_USER=testuser NC_TEST_PASSWORD='Assistant-Test-2026!' \
+  ./gradlew testDebugUnitTest --tests '*LiveServerTest*'
+
+# Instrumented end-to-end tests (emulator/device)
+./gradlew connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.ncUrl=http://10.0.2.2:18081 \
+  -Pandroid.testInstrumentationRunnerArguments.ncUser=testuser \
+  -Pandroid.testInstrumentationRunnerArguments.ncPassword='Assistant-Test-2026!'
+
+# Screenshots (build/screenshots)
+SCREENSHOTS=true ./gradlew testDebugUnitTest --tests '*ScreenshotTest*'
+```
+
+### CI
+
+`.github/workflows/ci.yml` runs on every push and PR:
+lint/detekt/Android lint, unit + Robolectric tests, live API tests against Nextcloud 32 in Docker,
+and instrumented end-to-end tests on an emulator against the same Docker instance.
+
+## Versioning & releases
+
+[Semantic Versioning](https://semver.org). `versionCode = MAJOR*10000 + MINOR*100 + PATCH`.
+
+```bash
+./scripts/bump-version.sh 0.2.0   # sets version, creates changelog stubs, commits, tags v0.2.0
+# edit fastlane/metadata/android/*/changelogs/<versionCode>.txt, amend, move tag
+git push && git push origin v0.2.0
+```
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`: checks, signed APK + AAB, GitHub Release.
+Required repository secrets: `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`,
+`RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` (see `keystore.properties.example`).
+Optional Play Store upload: set repo variable `PLAY_PUBLISHING_ENABLED=true` and secret
+`PLAY_SERVICE_ACCOUNT_JSON`. F-Droid builds from the tag using the `fastlane/` metadata.
+
+## License
+
+[AGPL-3.0-or-later](LICENSE)

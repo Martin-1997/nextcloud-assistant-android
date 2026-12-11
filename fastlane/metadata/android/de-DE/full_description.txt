@@ -1,0 +1,17 @@
+Ein inoffizieller Android-Client für die <b>Nextcloud Assistant</b>-App. Alle KI-Funktionen laufen auf deinem eigenen Nextcloud-Server, mit den KI-Anbietern, die deine Administration eingerichtet hat (lokale Modelle oder externe Dienste).
+
+<b>Funktionen</b>
+<ul>
+<li>Mit KI chatten: Unterhaltungen mit Verlauf, Antworten neu erzeugen, Unterhaltungen umbenennen und löschen, automatische Titel</li>
+<li>Vom Context Agent vorgeschlagene Aktionen bestätigen oder ablehnen</li>
+<li>Alle Aufgabentypen deines Servers: Text erzeugen, zusammenfassen, Überschrift, Themen, umformulieren, übersetzen, Bilder und Sticker erzeugen, Sprache zu Text und mehr</li>
+<li>Formulare werden dynamisch aus der Beschreibung des Servers erzeugt – neue Aufgabentypen funktionieren ohne App-Update</li>
+<li>Dateien und Bilder hochladen, Audio aufnehmen oder Text aus Dokumenten importieren</li>
+<li>Ergebnisse kopieren, teilen, öffnen, in Nextcloud speichern oder Freigabelinks erstellen</li>
+<li>Verlauf je Aufgabentyp, Abbrechen und „Benachrichtigen, wenn fertig“</li>
+<li>Text aus jeder App an den Assistenten teilen</li>
+<li>Anmeldung wie in der Nextcloud-Dateien-App: Login Flow v2 im Browser oder Konto der Dateien-App verwenden (SSO)</li>
+<li>Verwendet die Theming-Farbe deines Servers</li>
+</ul>
+
+Benötigt Nextcloud 32 oder neuer mit der Assistant-App und mindestens einem KI-Anbieter.

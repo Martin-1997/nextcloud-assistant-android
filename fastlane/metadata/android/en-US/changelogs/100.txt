@@ -1,0 +1,1 @@
+Initial release: Chat with AI, all assistant task types, task history, file inputs and outputs, Files-app SSO and Login Flow v2.

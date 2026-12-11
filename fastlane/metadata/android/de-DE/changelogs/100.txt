@@ -1,0 +1,1 @@
+Erste Version: Mit KI chatten, alle Assistant-Aufgabentypen, Verlauf, Dateien als Ein- und Ausgabe, SSO über die Dateien-App und Login Flow v2.

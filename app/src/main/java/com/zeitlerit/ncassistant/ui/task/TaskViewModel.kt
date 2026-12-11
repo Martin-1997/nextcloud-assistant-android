@@ -1,0 +1,347 @@
+package com.zeitlerit.ncassistant.ui.task
+
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.zeitlerit.ncassistant.data.api.userMessage
+import com.zeitlerit.ncassistant.data.local.LocalFile
+import com.zeitlerit.ncassistant.data.local.LocalFileAccess
+import com.zeitlerit.ncassistant.data.local.LocalFiles
+import com.zeitlerit.ncassistant.data.local.VoiceRecorder
+import com.zeitlerit.ncassistant.data.repository.TaskRepository
+import com.zeitlerit.ncassistant.domain.FieldValue
+import com.zeitlerit.ncassistant.domain.Task
+import com.zeitlerit.ncassistant.domain.TaskForm
+import com.zeitlerit.ncassistant.domain.TaskType
+import com.zeitlerit.ncassistant.domain.UploadedFile
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class TaskUiState(
+    val type: TaskType? = null,
+    val values: Map<String, FieldValue> = emptyMap(),
+    val invalidKeys: Set<String> = emptySet(),
+    val showOptional: Boolean = false,
+    /** Field keys with an upload/parse currently in progress. */
+    val busyFields: Set<String> = emptySet(),
+    val recordingField: String? = null,
+    val submitting: Boolean = false,
+    val currentTask: Task? = null,
+    val history: List<Task> = emptyList(),
+    val historyLoading: Boolean = false,
+    val notifyRequested: Boolean = false,
+)
+
+/** One-off UI events. */
+sealed interface TaskEvent {
+    data class Message(
+        val text: String,
+    ) : TaskEvent
+
+    data class OpenFile(
+        val uri: Uri,
+        val mimeType: String?,
+        val share: Boolean,
+    ) : TaskEvent
+}
+
+@HiltViewModel
+class TaskViewModel
+    @Inject
+    constructor(
+        private val repository: TaskRepository,
+        private val localFiles: LocalFileAccess,
+        private val recorder: VoiceRecorder,
+    ) : ViewModel() {
+        private val _state = MutableStateFlow(TaskUiState())
+        val state: StateFlow<TaskUiState> = _state.asStateFlow()
+
+        private val _events = MutableSharedFlow<TaskEvent>(extraBufferCapacity = 8)
+        val events: SharedFlow<TaskEvent> = _events.asSharedFlow()
+
+        private var pollJob: Job? = null
+
+        fun bind(type: TaskType) {
+            if (_state.value.type?.id == type.id) return
+            _state.value = TaskUiState(type = type, values = TaskForm.initialValues(type))
+            loadHistory()
+        }
+
+        fun prefillText(text: String) {
+            val type = _state.value.type ?: return
+            val field = type.inputs.firstOrNull { it.type == com.zeitlerit.ncassistant.domain.ShapeType.Text } ?: return
+            setValue(field.key, FieldValue.Text(text))
+        }
+
+        fun setValue(
+            key: String,
+            value: FieldValue,
+        ) {
+            _state.update { it.copy(values = it.values + (key to value), invalidKeys = it.invalidKeys - key) }
+        }
+
+        fun toggleOptional() {
+            _state.update { it.copy(showOptional = !it.showOptional) }
+        }
+
+        fun resetForm() {
+            val type = _state.value.type ?: return
+            pollJob?.cancel()
+            _state.update {
+                it.copy(
+                    values = TaskForm.initialValues(type),
+                    currentTask = null,
+                    invalidKeys = emptySet(),
+                    notifyRequested = false,
+                )
+            }
+        }
+
+        // ---- Files -------------------------------------------------------------
+
+        fun addFiles(
+            key: String,
+            uris: List<Uri>,
+        ) {
+            if (uris.isEmpty()) return
+            launchFieldJob(key) {
+                val uploaded = uris.map { uri -> upload(localFiles.read(uri)) }
+                appendFiles(key, uploaded)
+            }
+        }
+
+        fun removeFile(
+            key: String,
+            file: UploadedFile,
+        ) {
+            val current = _state.value.values[key] as? FieldValue.Files ?: return
+            setValue(key, current.copy(files = current.files - file))
+        }
+
+        /** Uploads a document and replaces the text field's content with its extracted text. */
+        fun importTextFromFile(
+            key: String,
+            uri: Uri,
+        ) {
+            launchFieldJob(key) {
+                val fileId = upload(localFiles.read(uri)).fileId
+                val text = repository.parseTextFromFile(fileId)
+                setValue(key, FieldValue.Text(text))
+            }
+        }
+
+        fun startRecording(key: String) {
+            runCatching { recorder.start() }
+                .onSuccess { _state.update { it.copy(recordingField = key) } }
+                .onFailure { emit("Could not start recording: ${it.message}") }
+        }
+
+        fun stopRecording() {
+            val key = _state.value.recordingField ?: return
+            _state.update { it.copy(recordingField = null) }
+            val file = recorder.stop() ?: return emit("Nothing was recorded")
+            launchFieldJob(key) {
+                appendFiles(key, listOf(upload(localFiles.readFile(file))))
+                file.delete()
+            }
+        }
+
+        private suspend fun upload(file: LocalFile): UploadedFile =
+            UploadedFile(repository.uploadInputFile(file.name, file.mimeType, file.bytes), file.name)
+
+        private fun appendFiles(
+            key: String,
+            uploaded: List<UploadedFile>,
+        ) {
+            val type = _state.value.type ?: return
+            val field = (type.inputs + type.optionalInputs).firstOrNull { it.key == key } ?: return
+            val current = (_state.value.values[key] as? FieldValue.Files)?.files.orEmpty()
+            val files = if (field.type.isList) current + uploaded else uploaded.takeLast(1)
+            setValue(key, FieldValue.Files(files))
+        }
+
+        private fun launchFieldJob(
+            key: String,
+            block: suspend () -> Unit,
+        ) {
+            _state.update { it.copy(busyFields = it.busyFields + key) }
+            viewModelScope.launch {
+                runCatching { block() }.onFailure { emit(it.userMessage()) }
+                _state.update { it.copy(busyFields = it.busyFields - key) }
+            }
+        }
+
+        // ---- Running tasks -----------------------------------------------------
+
+        fun submit() {
+            val s = _state.value
+            val type = s.type ?: return
+            val missing = TaskForm.missingRequired(type, s.values)
+            val invalid = TaskForm.invalidFields(type, s.values)
+            if (missing.isNotEmpty() || invalid.isNotEmpty()) {
+                _state.update {
+                    it.copy(
+                        invalidKeys = (missing + invalid).toSet(),
+                        showOptional =
+                            it.showOptional || invalid.any { k -> k !in missing },
+                    )
+                }
+                return
+            }
+            _state.update { it.copy(submitting = true, notifyRequested = false) }
+            viewModelScope.launch {
+                runCatching { repository.schedule(type.id, TaskForm.buildInput(type, s.values)) }
+                    .onSuccess { task ->
+                        _state.update { it.copy(submitting = false, currentTask = task) }
+                        follow(task.id)
+                    }.onFailure { e ->
+                        _state.update { it.copy(submitting = false) }
+                        emit(e.userMessage())
+                    }
+            }
+        }
+
+        private fun follow(taskId: Long) {
+            pollJob?.cancel()
+            pollJob =
+                viewModelScope.launch {
+                    repository
+                        .observe(taskId)
+                        .catch { emit(it.userMessage()) }
+                        .collect { task ->
+                            _state.update { s -> if (s.currentTask?.id == taskId) s.copy(currentTask = task) else s }
+                            if (task.status.isFinished) loadHistory()
+                        }
+                }
+        }
+
+        fun cancelCurrent() {
+            val task = _state.value.currentTask ?: return
+            viewModelScope.launch {
+                runCatching { repository.cancel(task.id) }.onFailure { emit(it.userMessage()) }
+            }
+        }
+
+        /** Get a Nextcloud notification when the running task is done (useful for slow providers). */
+        fun notifyWhenReady() {
+            val task = _state.value.currentTask ?: return
+            viewModelScope.launch {
+                runCatching { repository.notifyWhenReady(task.id) }
+                    .onSuccess { _state.update { it.copy(notifyRequested = true) } }
+                    .onFailure { emit(it.userMessage()) }
+            }
+        }
+
+        /** Shows a task from the history (and resumes polling if it is still running). */
+        fun open(task: Task) {
+            val type = _state.value.type ?: return
+            _state.update { it.copy(currentTask = task, values = TaskForm.valuesFromTask(type, task), notifyRequested = false) }
+            if (!task.status.isFinished) follow(task.id)
+        }
+
+        fun delete(task: Task) {
+            viewModelScope.launch {
+                runCatching { repository.delete(task.id) }
+                    .onSuccess {
+                        _state.update { s ->
+                            s.copy(
+                                history = s.history.filterNot { it.id == task.id },
+                                currentTask = s.currentTask?.takeIf { it.id != task.id },
+                            )
+                        }
+                    }.onFailure { emit(it.userMessage()) }
+            }
+        }
+
+        fun loadHistory() {
+            val type = _state.value.type ?: return
+            _state.update { it.copy(historyLoading = true) }
+            viewModelScope.launch {
+                runCatching { repository.tasks(type.id) }
+                    .onSuccess { tasks -> _state.update { it.copy(history = tasks, historyLoading = false) } }
+                    .onFailure { e ->
+                        _state.update { it.copy(historyLoading = false) }
+                        emit(e.userMessage())
+                    }
+            }
+        }
+
+        // ---- Output files ------------------------------------------------------
+
+        suspend fun preview(
+            taskId: Long,
+            fileId: Long,
+        ): ByteArray? = runCatching { repository.outputFilePreview(taskId, fileId) }.getOrNull()
+
+        fun openOutputFile(
+            taskId: Long,
+            fileId: Long,
+            share: Boolean,
+        ) {
+            viewModelScope.launch {
+                runCatching {
+                    val file = repository.downloadOutputFile(taskId, fileId)
+                    // The server sends e.g. "3-157" without an extension; viewers need one.
+                    val base = file.fileName ?: "assistant-$taskId-$fileId"
+                    val name = if ('.' in base) base else base + extensionFor(file.mimeType)
+                    val mime = file.mimeType ?: LocalFiles.mimeTypeFor(name)
+                    TaskEvent.OpenFile(localFiles.cache(name, file.bytes), mime, share)
+                }.onSuccess { _events.emit(it) }
+                    .onFailure { emit(it.userMessage()) }
+            }
+        }
+
+        fun saveOutputFile(
+            taskId: Long,
+            fileId: Long,
+        ) {
+            viewModelScope.launch {
+                runCatching { repository.saveOutputFile(taskId, fileId) }
+                    .onSuccess { path -> emit(if (path != null) "Saved to $path" else "Saved to your Nextcloud") }
+                    .onFailure { emit(it.userMessage()) }
+            }
+        }
+
+        fun shareOutputFileLink(
+            taskId: Long,
+            fileId: Long,
+            serverUrl: String,
+            onLink: (String) -> Unit,
+        ) {
+            viewModelScope.launch {
+                runCatching { repository.shareOutputFile(taskId, fileId) }
+                    .onSuccess { token -> onLink("$serverUrl/index.php/s/$token") }
+                    .onFailure { emit(it.userMessage()) }
+            }
+        }
+
+        private fun emit(text: String) {
+            _events.tryEmit(TaskEvent.Message(text))
+        }
+
+        override fun onCleared() {
+            recorder.stop()
+        }
+
+        private fun extensionFor(mime: String?): String =
+            when {
+                mime == null -> ""
+                mime.startsWith("image/png") -> ".png"
+                mime.startsWith("image/jpeg") -> ".jpg"
+                mime.startsWith("image/webp") -> ".webp"
+                mime.startsWith("audio/mpeg") -> ".mp3"
+                mime.startsWith("audio/wav") || mime.startsWith("audio/x-wav") -> ".wav"
+                mime.startsWith("text/plain") -> ".txt"
+                else -> ""
+            }
+    }

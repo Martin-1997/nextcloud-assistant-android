@@ -1,0 +1,40 @@
+# Local Nextcloud 32 test instance with the Assistant app and the (patched)
+# "testing" app, which provides fake TaskProcessing providers (no real LLM needed).
+#
+#   docker compose up -d        # http://localhost:18081  (admin/admin, testuser/Assistant-Test-2026!)
+#   Android emulator: http://10.0.2.2:18081
+services:
+  nextcloud:
+    image: nextcloud:32-apache
+    container_name: ncassistant-test
+    ports:
+      - "${NC_PORT:-18081}:80"
+    environment:
+      SQLITE_DATABASE: nextcloud
+      NEXTCLOUD_ADMIN_USER: admin
+      NEXTCLOUD_ADMIN_PASSWORD: admin
+      NEXTCLOUD_TRUSTED_DOMAINS: "localhost 10.0.2.2 127.0.0.1 nextcloud"
+    volumes:
+      - nc_html:/var/www/html
+      - ./apps/testing:/opt/testing-app:ro
+      - ./setup.sh:/docker-entrypoint-hooks.d/post-installation/setup.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost/status.php | grep -q '\"installed\":true'"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  # Processes scheduled TaskProcessing tasks immediately (instead of waiting for cron)
+  worker:
+    image: nextcloud:32-apache
+    container_name: ncassistant-worker
+    user: www-data
+    depends_on:
+      nextcloud:
+        condition: service_healthy
+    volumes:
+      - nc_html:/var/www/html
+    entrypoint: ["/bin/sh", "-c", "while true; do php /var/www/html/occ background-job:worker -t 60 'OC\\TaskProcessing\\SynchronousBackgroundJob'; sleep 1; done"]
+
+volumes:
+  nc_html:

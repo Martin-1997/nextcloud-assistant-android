@@ -1,0 +1,185 @@
+package com.zeitlerit.ncassistant.data.repository
+
+import com.zeitlerit.ncassistant.data.api.ApiException
+import com.zeitlerit.ncassistant.data.api.AssistantApi
+import com.zeitlerit.ncassistant.data.api.dto.ChatAttachmentDto
+import com.zeitlerit.ncassistant.data.api.dto.NewMessageRequest
+import com.zeitlerit.ncassistant.data.api.dto.SessionCheckDto
+import com.zeitlerit.ncassistant.data.api.dto.UpdateSessionRequest
+import com.zeitlerit.ncassistant.data.api.extractServerError
+import com.zeitlerit.ncassistant.data.api.requireSuccess
+import com.zeitlerit.ncassistant.domain.ChatAttachment
+import com.zeitlerit.ncassistant.domain.ChatMessage
+import com.zeitlerit.ncassistant.domain.ChatRole
+import com.zeitlerit.ncassistant.domain.ChatSession
+import com.zeitlerit.ncassistant.domain.PendingAgencyActions
+import com.zeitlerit.ncassistant.domain.toDomain
+import kotlinx.coroutines.delay
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Result of waiting for a generated chat answer. */
+data class GeneratedAnswer(
+    val message: ChatMessage,
+    val pendingActions: PendingAgencyActions,
+)
+
+/** State of a session as reported by the server (running tasks, pending agent actions). */
+data class SessionState(
+    val messageTaskId: Long?,
+    val titleTaskId: Long?,
+    val title: String?,
+    val pendingActions: PendingAgencyActions,
+)
+
+/**
+ * "Chat with AI": sessions and messages are stored by the Assistant app; an
+ * answer is produced by a TaskProcessing task that is started with
+ * [generate]/[regenerate] and then polled with [awaitAnswer].
+ */
+@Singleton
+class ChatRepository
+    @Inject
+    constructor(
+        private val api: AssistantApi,
+        private val clock: Clock,
+    ) {
+        suspend fun sessions(): List<ChatSession> = api.chatSessions().map { it.toDomain() }.sortedByDescending { it.timestamp ?: 0 }
+
+        suspend fun createSession(title: String? = null): ChatSession = api.newChatSession(clock.nowSeconds(), title).session.toDomain()
+
+        suspend fun renameSession(
+            sessionId: Long,
+            title: String,
+        ) {
+            api.updateChatSession(UpdateSessionRequest(sessionId, title)).requireSuccess()
+        }
+
+        suspend fun deleteSession(sessionId: Long) {
+            api.deleteChatSession(sessionId).requireSuccess()
+        }
+
+        /** Messages oldest first, without the hidden system prompt. */
+        suspend fun messages(sessionId: Long): List<ChatMessage> {
+            val all = mutableListOf<ChatMessage>()
+            var cursor = 0
+            while (true) {
+                val page = api.chatMessages(sessionId, PAGE_SIZE, cursor)
+                all += page.map { it.toDomain() }
+                if (page.size < PAGE_SIZE) break
+                cursor += page.size
+            }
+            return all.filter { it.role != ChatRole.System }.sortedBy { it.id }
+        }
+
+        suspend fun sendMessage(
+            sessionId: Long,
+            content: String,
+            firstHumanMessage: Boolean,
+            attachments: List<ChatAttachment> = emptyList(),
+        ): ChatMessage =
+            api
+                .newChatMessage(
+                    NewMessageRequest(
+                        sessionId = sessionId,
+                        role = ChatRole.Human.serverValue,
+                        content = content,
+                        timestamp = clock.nowSeconds(),
+                        attachments = attachments.map { ChatAttachmentDto(it.type, it.fileId) }.ifEmpty { null },
+                        firstHumanMessage = firstHumanMessage,
+                    ),
+                ).toDomain()
+
+        suspend fun deleteMessage(
+            sessionId: Long,
+            messageId: Long,
+        ) {
+            api.deleteChatMessage(messageId, sessionId).requireSuccess()
+        }
+
+        /** Starts generating an answer. [agencyConfirm]: true/false to accept/reject pending agent actions. */
+        suspend fun generate(
+            sessionId: Long,
+            agencyConfirm: Boolean? = null,
+        ): Long = api.generateChatResponse(sessionId, agencyConfirm?.let { if (it) 1 else 0 }).taskId
+
+        /** Deletes the given assistant message server-side and generates a new one. */
+        suspend fun regenerate(
+            sessionId: Long,
+            messageId: Long,
+        ): Long = api.regenerateChatResponse(sessionId, messageId).taskId
+
+        /** Polls until the answer for [taskId] is stored, failing on task failure. */
+        suspend fun awaitAnswer(
+            sessionId: Long,
+            taskId: Long,
+            intervalMillis: Long = POLL_INTERVAL_MS,
+        ): GeneratedAnswer {
+            while (true) {
+                val response = api.checkChatGeneration(taskId, sessionId)
+                val body = response.body()
+                if (response.isSuccessful && body != null) {
+                    return GeneratedAnswer(body.toDomain(), PendingAgencyActions.from(body.sessionAgencyPendingActions))
+                }
+                if (response.code() != HTTP_EXPECTATION_FAILED) {
+                    val error = response.errorBody()?.string()?.let(::extractServerError)
+                    throw ApiException(errorText(error), response.code())
+                }
+                delay(intervalMillis)
+            }
+        }
+
+        suspend fun sessionState(sessionId: Long): SessionState = api.checkChatSession(sessionId).toState()
+
+        /** Generates a title for the session and returns it (also stored server-side). */
+        suspend fun generateTitle(
+            sessionId: Long,
+            intervalMillis: Long = POLL_INTERVAL_MS,
+        ): String {
+            val taskId = api.generateChatTitle(sessionId).taskId
+            return awaitTitle(sessionId, taskId, intervalMillis)
+        }
+
+        suspend fun awaitTitle(
+            sessionId: Long,
+            taskId: Long,
+            intervalMillis: Long = POLL_INTERVAL_MS,
+        ): String {
+            while (true) {
+                val response = api.checkChatTitleGeneration(taskId, sessionId)
+                val body = response.body()
+                if (response.isSuccessful && body != null) return body.result
+                if (response.code() != HTTP_EXPECTATION_FAILED) {
+                    throw ApiException(errorText(response.errorBody()?.string()?.let(::extractServerError)), response.code())
+                }
+                delay(intervalMillis)
+            }
+        }
+
+        private fun errorText(serverError: String?): String =
+            when (serverError) {
+                null, "unknown_error" -> "The assistant could not generate an answer"
+                "task_failed_or_canceled" -> "Generating the answer failed or was cancelled"
+                "task_not_found" -> "The generation task no longer exists"
+                else -> serverError
+            }
+
+        private fun SessionCheckDto.toState() =
+            SessionState(
+                messageTaskId = messageTaskId,
+                titleTaskId = titleTaskId,
+                title = sessionTitle,
+                pendingActions = PendingAgencyActions.from(sessionAgencyPendingActions),
+            )
+
+        companion object {
+            const val PAGE_SIZE = 50
+            const val POLL_INTERVAL_MS = 2_000L
+            private const val HTTP_EXPECTATION_FAILED = 417
+        }
+    }
+
+/** Injected so tests can control timestamps. */
+fun interface Clock {
+    fun nowSeconds(): Long
+}
