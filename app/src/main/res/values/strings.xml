@@ -43,7 +43,6 @@
     <string name="new_conversation">New conversation</string>
     <string name="no_conversations">No conversations yet.</string>
     <string name="no_task_types">No AI features are available. Ask your administrator to install the Assistant app and an AI provider.</string>
-    <string name="notify_requested">You will be notified</string>
     <string name="notify_when_ready">Notify me</string>
     <string name="open">Open</string>
     <string name="open_menu">Open menu</string>
@@ -84,4 +83,12 @@
     <string name="saved_to_nextcloud">Saved to your Nextcloud</string>
     <string name="task_poll_failed">Lost track of the task: %1$s</string>
     <string name="retry">Retry</string>
+    <string name="notify_cancel">Don\'t notify me</string>
+    <string name="remember_conversation">Remember this</string>
+    <string name="remembered">Remembered</string>
+    <string name="agency_suggestion_weather">What\'s the weather today?</string>
+    <string name="agency_suggestion_share">Can you create a share link for me?</string>
+    <string name="agency_suggestion_actions">Which actions can you do for me?</string>
+    <string name="provided_by">Provided by %1$s</string>
+    <string name="unsupported_server">This server runs Nextcloud %1$d. The app needs Nextcloud %2$d or newer, so some features may not work.</string>
 </resources>

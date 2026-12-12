@@ -7,14 +7,14 @@ namespace Composer\Autoload;
 class ComposerStaticInitTesting
 {
     public static $prefixLengthsPsr4 = array (
-        'O' => 
+        'O' =>
         array (
             'OCA\\Testing\\' => 12,
         ),
     );
 
     public static $prefixDirsPsr4 = array (
-        'OCA\\Testing\\' => 
+        'OCA\\Testing\\' =>
         array (
             0 => __DIR__ . '/..' . '/../lib',
         ),
@@ -25,6 +25,7 @@ class ComposerStaticInitTesting
         'OCA\\Testing\\AlternativeHomeUserBackend' => __DIR__ . '/..' . '/../lib/AlternativeHomeUserBackend.php',
         'OCA\\Testing\\AppInfo\\Application' => __DIR__ . '/..' . '/../lib/AppInfo/Application.php',
         'OCA\\Testing\\Command\\ResetTokenLastCheck' => __DIR__ . '/..' . '/../lib/Command/ResetTokenLastCheck.php',
+        'OCA\\Testing\\Command\\SetUnencryptedSize' => __DIR__ . '/..' . '/../lib/Command/SetUnencryptedSize.php',
         'OCA\\Testing\\Controller\\ConfigController' => __DIR__ . '/..' . '/../lib/Controller/ConfigController.php',
         'OCA\\Testing\\Controller\\LockingController' => __DIR__ . '/..' . '/../lib/Controller/LockingController.php',
         'OCA\\Testing\\Controller\\RateLimitTestController' => __DIR__ . '/..' . '/../lib/Controller/RateLimitTestController.php',
@@ -42,13 +43,14 @@ class ComposerStaticInitTesting
         'OCA\\Testing\\Provider\\FakeTranslationProvider' => __DIR__ . '/..' . '/../lib/Provider/FakeTranslationProvider.php',
         'OCA\\Testing\\Settings\\DeclarativeSettingsForm' => __DIR__ . '/..' . '/../lib/Settings/DeclarativeSettingsForm.php',
         'OCA\\Testing\\TaskProcessing\\FakeContextWriteProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeContextWriteProvider.php',
-        'OCA\\Testing\\TaskProcessing\\FakeTextToImageProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeTextToImageProvider.php',
-        'OCA\\Testing\\TaskProcessing\\FakeTextToTextProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeTextToTextProvider.php',
-        'OCA\\Testing\\TaskProcessing\\FakeTextToTextTopicsProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeTextToTextTopicsProvider.php',
-        'OCA\\Testing\\TaskProcessing\\FakeTextToTextReformulationProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeTextToTextReformulationProvider.php',
-        'OCA\\Testing\\TaskProcessing\\FakeTextToTextHeadlineProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeTextToTextHeadlineProvider.php',
-        'OCA\\Testing\\TaskProcessing\\FakeTextToTextChatProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeTextToTextChatProvider.php',
+        'OCA\\Testing\\TaskProcessing\\FakeOcrProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeOcrProvider.php',
         'OCA\\Testing\\TaskProcessing\\FakeSimpleTextProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeSimpleTextProvider.php',
+        'OCA\\Testing\\TaskProcessing\\FakeTextToTextHeadlineProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeTextToTextHeadlineProvider.php',
+        'OCA\\Testing\\TaskProcessing\\FakeTextToTextReformulationProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeTextToTextReformulationProvider.php',
+        'OCA\\Testing\\TaskProcessing\\FakeTextToTextTopicsProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeTextToTextTopicsProvider.php',
+        'OCA\\Testing\\TaskProcessing\\FakeTextToImageProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeTextToImageProvider.php',
+        'OCA\\Testing\\TaskProcessing\\FakeTextToTextChatProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeTextToTextChatProvider.php',
+        'OCA\\Testing\\TaskProcessing\\FakeTextToTextProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeTextToTextProvider.php',
         'OCA\\Testing\\TaskProcessing\\FakeTextToTextSummaryProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeTextToTextSummaryProvider.php',
         'OCA\\Testing\\TaskProcessing\\FakeTranscribeProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeTranscribeProvider.php',
         'OCA\\Testing\\TaskProcessing\\FakeTranslateProvider' => __DIR__ . '/..' . '/../lib/TaskProcessing/FakeTranslateProvider.php',

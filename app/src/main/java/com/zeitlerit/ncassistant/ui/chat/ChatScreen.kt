@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
@@ -52,6 +53,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -131,6 +133,21 @@ fun ChatScreen(
                                     },
                                 )
                                 DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.remember_conversation)) },
+                                    leadingIcon = { Icon(Icons.Default.Memory, null) },
+                                    trailingIcon = {
+                                        Switch(
+                                            checked = session.isRemembered,
+                                            onCheckedChange = null,
+                                            modifier = Modifier.testTag("remember-switch"),
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        viewModel.setRemembered(session, !session.isRemembered)
+                                    },
+                                )
+                                DropdownMenuItem(
                                     text = { Text(stringResource(R.string.generate_title)) },
                                     leadingIcon = { Icon(Icons.Default.AutoAwesome, null) },
                                     onClick = {
@@ -159,11 +176,10 @@ fun ChatScreen(
                 when {
                     state.messagesLoading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                     state.messages.isEmpty() && !state.generating ->
-                        Text(
-                            stringResource(R.string.chat_empty),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.align(Alignment.Center).padding(32.dp),
+                        EmptyChat(
+                            agencyAvailable = state.agencyAvailable,
+                            onSuggestion = viewModel::onInputChange,
+                            modifier = Modifier.align(Alignment.Center),
                         )
                     else ->
                         LazyColumn(
@@ -248,15 +264,32 @@ fun ChatScreen(
                             )
                         },
                         supportingContent = {
-                            session.timestamp?.let {
-                                Text(
-                                    DateUtils
-                                        .getRelativeTimeSpanString(
-                                            it * DateUtils.SECOND_IN_MILLIS,
-                                        ).toString(),
-                                )
+                            Column {
+                                session.timestamp?.let {
+                                    Text(
+                                        DateUtils
+                                            .getRelativeTimeSpanString(
+                                                it * DateUtils.SECOND_IN_MILLIS,
+                                            ).toString(),
+                                    )
+                                }
+                                // What the assistant remembers from this conversation.
+                                if (session.isRemembered && session.summary != null) {
+                                    Text(
+                                        session.summary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
                             }
                         },
+                        leadingContent =
+                            if (session.isRemembered) {
+                                { Icon(Icons.Default.Memory, stringResource(R.string.remembered)) }
+                            } else {
+                                null
+                            },
                         trailingContent = {
                             IconButton(
                                 onClick = { confirmDelete = session },
@@ -330,10 +363,12 @@ private fun MessageBubble(
                     .testTag(if (isHuman) "message-human" else "message-assistant"),
             ) {
                 SelectionContainer {
-                    Text(
-                        message.content,
-                        color = if (isHuman) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                    )
+                    if (isHuman) {
+                        Text(message.content, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    } else {
+                        // Assistant 3.2+ formats chat answers as Markdown.
+                        Markdown(message.content, modifier = Modifier.testTag("markdown"))
+                    }
                 }
                 if (canRegenerate) {
                     Row {
@@ -402,4 +437,50 @@ private fun PendingActionsCard(
             }
         }
     }
+}
+
+private val AGENCY_SUGGESTIONS =
+    listOf(R.string.agency_suggestion_weather, R.string.agency_suggestion_share, R.string.agency_suggestion_actions)
+
+/** Empty conversation: a hint, plus example requests when the Context Agent can act (like the web UI). */
+@Composable
+private fun EmptyChat(
+    agencyAvailable: Boolean,
+    onSuggestion: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier.padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            stringResource(R.string.chat_empty),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        if (agencyAvailable) {
+            AGENCY_SUGGESTIONS.forEach { res ->
+                val text = stringResource(res)
+                androidx.compose.material3.SuggestionChip(
+                    onClick = { onSuggestion(text) },
+                    label = { Text(text) },
+                    modifier = Modifier.testTag("agency-suggestion"),
+                )
+            }
+        }
+    }
+}
+
+/** Markdown with the app's colors and type scale. */
+@Composable
+private fun Markdown(
+    content: String,
+    modifier: Modifier = Modifier,
+) {
+    com.mikepenz.markdown.m3.Markdown(
+        content = content,
+        modifier = modifier,
+    )
 }

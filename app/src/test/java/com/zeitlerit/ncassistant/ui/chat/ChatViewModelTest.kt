@@ -45,7 +45,7 @@ class ChatViewModelTest {
     fun `sending the first message creates a session and shows the answer`() =
         runBlocking {
             server.enqueue("GET $chat/sessions", "[]")
-            server.enqueue("PUT $chat/new_session", """{"session":{"id":5,"user_id":"u","title":null,"timestamp":1700000000}}""")
+            server.enqueue("POST $chat/sessions", """{"session":{"id":5,"user_id":"u","title":null,"timestamp":1700000000}}""")
             server.enqueue("PUT $chat/new_message", message(10, "human", "Hello"))
             server.enqueue("GET $chat/generate", """{"taskId":77}""")
             server.enqueue("GET $chat/check_generation", message(11, "assistant", "Hi, how can I help?"))
@@ -100,7 +100,7 @@ class ChatViewModelTest {
     fun `a failed generation shows an error and keeps the session usable`() =
         runBlocking {
             server.enqueue("GET $chat/sessions", "[]")
-            server.enqueue("PUT $chat/new_session", """{"session":{"id":5,"user_id":"u","title":null,"timestamp":1700000000}}""")
+            server.enqueue("POST $chat/sessions", """{"session":{"id":5,"user_id":"u","title":null,"timestamp":1700000000}}""")
             server.enqueue("PUT $chat/new_message", message(10, "human", "Hello"))
             server.enqueue("GET $chat/generate", """{"taskId":77}""")
             server.enqueue("GET $chat/check_generation", """{"error":"task_failed_or_canceled","task_status":4}""", code = 400)
@@ -120,7 +120,7 @@ class ChatViewModelTest {
     fun `leaving a conversation while it is generating cancels it and unlocks sending`() =
         runBlocking {
             server.enqueue("GET $chat/sessions", "[]")
-            server.enqueue("PUT $chat/new_session", """{"session":{"id":5,"user_id":"u","title":null,"timestamp":1700000000}}""")
+            server.enqueue("POST $chat/sessions", """{"session":{"id":5,"user_id":"u","title":null,"timestamp":1700000000}}""")
             server.enqueue("PUT $chat/new_message", message(10, "human", "Hello"))
             server.enqueue("GET $chat/generate", """{"taskId":77}""")
             server.always("GET $chat/check_generation", """{"task_status":1,"slow_pickup":false}""", code = 417)
@@ -172,7 +172,7 @@ class ChatViewModelTest {
             server.enqueue("GET $chat/sessions", """[{"id":2,"title":"New","timestamp":2}]""")
             server.enqueue("GET $chat/messages", "[]")
             server.enqueue("GET $chat/check_session", """{"messageTaskId":null,"titleTaskId":null,"sessionTitle":"New"}""")
-            server.enqueue("DELETE $chat/delete_session", "")
+            server.enqueue("DELETE $chat/sessions/2", "")
 
             val vm = viewModel()
             waitUntil { vm.state.value.activeSessionId == 2L && !vm.state.value.messagesLoading }

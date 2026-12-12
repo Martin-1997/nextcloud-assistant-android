@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.zeitlerit.ncassistant.TestServer
@@ -75,8 +76,10 @@ class ScreensTest {
 
         compose.onNodeWithText("Generate text").assertExists()
         compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("field-input"))).performTextInput("Hi")
+        compose.onNodeWithTag("task-form").performScrollToNode(hasTestTag("run-task"))
         compose.onNodeWithTag("run-task").performClick()
-        compose.waitUntilExactlyOneExists(hasText("Generated answer"), TIMEOUT)
+        compose.onNodeWithTag("task-form").performScrollToNode(hasTestTag("task-result"))
+        compose.waitUntilExactlyOneExists(hasText("Generated answer", substring = true), TIMEOUT)
     }
 
     @Test
@@ -91,7 +94,10 @@ class ScreensTest {
             }
         }
 
+        compose.onNodeWithTag("provider-name").assertExists()
+        compose.onNodeWithTag("task-form").performScrollToNode(hasTestTag("field-origin_language"))
         compose.onNodeWithTag("field-origin_language").assertExists()
+        compose.onNodeWithTag("task-form").performScrollToNode(hasTestTag("field-target_language"))
         compose.onNodeWithTag("field-target_language").assertExists()
     }
 
@@ -99,7 +105,7 @@ class ScreensTest {
     fun chatScreenSendsAMessageAndShowsTheAnswer() {
         val chat = "/ocs/v2.php/apps/assistant/chat"
         server.always("GET $chat/sessions", "[]")
-        server.enqueue("PUT $chat/new_session", """{"session":{"id":5,"user_id":"u","title":null,"timestamp":1700000000}}""")
+        server.enqueue("POST $chat/sessions", """{"session":{"id":5,"user_id":"u","title":null,"timestamp":1700000000}}""")
         server.enqueue(
             "PUT $chat/new_message",
             """{"id":10,"session_id":5,"role":"human","content":"Hello","timestamp":1700000001,"ocp_task_id":0,"sources":"[]","attachments":[]}""",

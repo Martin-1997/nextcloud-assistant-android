@@ -14,6 +14,9 @@ data class ServerThemeColors(
     val serverName: String? = null,
 )
 
+/** Oldest Nextcloud version the app supports (Assistant 3.x API). */
+const val MIN_NEXTCLOUD_VERSION = 33
+
 @Singleton
 class ThemeRepository
     @Inject
@@ -23,19 +26,21 @@ class ThemeRepository
         private val _colors = MutableStateFlow<ServerThemeColors?>(null)
         val colors: StateFlow<ServerThemeColors?> = _colors.asStateFlow()
 
+        /** Major Nextcloud version of the server, once known. */
+        private val _serverMajorVersion = MutableStateFlow<Int?>(null)
+        val serverMajorVersion: StateFlow<Int?> = _serverMajorVersion.asStateFlow()
+
         /** Best-effort: on failure the static Nextcloud-blue fallback stays. */
         suspend fun refresh() {
-            val theming =
-                runCatching {
-                    api
-                        .capabilities()
-                        .ocs.data.capabilities.theming
-                }.getOrNull()
+            val data = runCatching { api.capabilities().ocs.data }.getOrNull() ?: return
+            _serverMajorVersion.value = data.version?.major
+            val theming = data.capabilities.theming
             val primaryHex = theming?.color ?: return
             _colors.value = ServerThemeColors(primaryHex, theming.colorText ?: "#FFFFFF", theming.name)
         }
 
         fun clear() {
             _colors.value = null
+            _serverMajorVersion.value = null
         }
     }

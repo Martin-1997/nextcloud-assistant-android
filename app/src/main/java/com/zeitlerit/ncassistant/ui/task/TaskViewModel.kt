@@ -255,13 +255,38 @@ class TaskViewModel
             }
         }
 
-        /** Get a Nextcloud notification when the running task is done (useful for slow providers). */
-        fun notifyWhenReady() {
+        /**
+         * Get a Nextcloud notification when the running task is done (useful for
+         * slow providers). Calling it again cancels the request.
+         */
+        fun toggleNotify() {
             val task = _state.value.currentTask ?: return
+            val enable = !_state.value.notifyRequested
+            _state.update { it.copy(notifyRequested = enable) }
             viewModelScope.launch {
-                runCatching { repository.notifyWhenReady(task.id) }
-                    .onSuccess { _state.update { it.copy(notifyRequested = true) } }
-                    .onFailure { emit(it.userMessage()) }
+                runCatching { if (enable) repository.notifyWhenReady(task.id) else repository.cancelNotify(task.id) }
+                    .onFailure { e ->
+                        _state.update { s -> if (s.currentTask?.id == task.id) s.copy(notifyRequested = !enable) else s }
+                        emit(e.userMessage())
+                    }
+            }
+        }
+
+        /** A running task from the history may already have a notification request. */
+        private fun loadNotifyState(taskId: Long) {
+            viewModelScope.launch {
+                runCatching { repository.isNotifyRequested(taskId) }
+                    .onSuccess { requested ->
+                        _state.update { s ->
+                            if (s.currentTask?.id ==
+                                taskId
+                            ) {
+                                s.copy(notifyRequested = requested)
+                            } else {
+                                s
+                            }
+                        }
+                    }
             }
         }
 
@@ -269,7 +294,10 @@ class TaskViewModel
         fun open(task: Task) {
             val type = _state.value.type ?: return
             _state.update { it.copy(currentTask = task, values = TaskForm.valuesFromTask(type, task), notifyRequested = false) }
-            if (!task.status.isFinished) follow(task.id)
+            if (!task.status.isFinished) {
+                follow(task.id)
+                loadNotifyState(task.id)
+            }
         }
 
         fun delete(task: Task) {

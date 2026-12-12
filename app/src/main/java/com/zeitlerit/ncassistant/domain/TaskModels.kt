@@ -78,6 +78,11 @@ data class TaskType(
     val optionalInputs: List<ShapeField>,
     val outputs: List<ShapeField>,
     val optionalOutputs: List<ShapeField>,
+    /** Category (assistant 3.3+) for grouping in the task list, e.g. "text" / "Work with text". */
+    val categoryId: String = "other",
+    val categoryName: String? = null,
+    /** Provider that will process this task type (assistant 3.4+). */
+    val providerName: String? = null,
 ) {
     val isChat: Boolean get() = id == CHAT_TASK_TYPE_ID
 

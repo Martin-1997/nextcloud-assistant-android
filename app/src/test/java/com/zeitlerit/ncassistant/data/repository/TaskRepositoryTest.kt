@@ -42,6 +42,31 @@ class TaskRepositoryTest {
         }
 
     @Test
+    fun `task types carry category and provider (assistant 3_x)`() =
+        runBlocking {
+            server.enqueue("GET /ocs/v2.php/apps/assistant/api/v1/task-types", TestServer.fixture("task_types.json"))
+            val types = repository.taskTypes().associateBy { it.id }
+            assertEquals("chat", types.getValue("chatty-llm").categoryId)
+            assertEquals("Work with images", types.getValue("core:text2image").categoryName)
+            assertEquals("Fake text2text summary task processing provider", types.getValue("core:text2text:summary").providerName)
+        }
+
+    @Test
+    fun `notify state is read from the assistant API`() =
+        runBlocking {
+            server.enqueue(
+                "GET /ocs/v2.php/apps/assistant/api/v1/task/5/notify",
+                TestServer.ocs("""{"id":null,"ocp_task_id":null,"timestamp":null}"""),
+            )
+            server.enqueue(
+                "GET /ocs/v2.php/apps/assistant/api/v1/task/5/notify",
+                TestServer.ocs("""{"id":3,"ocp_task_id":5,"timestamp":1}"""),
+            )
+            assertEquals(false, repository.isNotifyRequested(5))
+            assertEquals(true, repository.isNotifyRequested(5))
+        }
+
+    @Test
     fun `schedule posts type, input and app id`() =
         runBlocking {
             server.enqueue("POST /ocs/v2.php/taskprocessing/schedule", ocs("""{"task":${task(7, "STATUS_SCHEDULED")}}"""))

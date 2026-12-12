@@ -3,9 +3,12 @@ package com.zeitlerit.ncassistant.data.api
 import com.zeitlerit.ncassistant.data.api.dto.CapabilitiesData
 import com.zeitlerit.ncassistant.data.api.dto.ChatMessageDto
 import com.zeitlerit.ncassistant.data.api.dto.ChatSessionDto
+import com.zeitlerit.ncassistant.data.api.dto.CoreTaskTypesData
 import com.zeitlerit.ncassistant.data.api.dto.FileShareData
 import com.zeitlerit.ncassistant.data.api.dto.NewMessageRequest
+import com.zeitlerit.ncassistant.data.api.dto.NewSessionRequest
 import com.zeitlerit.ncassistant.data.api.dto.NewSessionResponse
+import com.zeitlerit.ncassistant.data.api.dto.NotifyStateDto
 import com.zeitlerit.ncassistant.data.api.dto.OcsEnvelope
 import com.zeitlerit.ncassistant.data.api.dto.ParsedTextData
 import com.zeitlerit.ncassistant.data.api.dto.ScheduleTaskRequest
@@ -26,7 +29,6 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.HTTP
 import retrofit2.http.Multipart
-import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Part
@@ -84,6 +86,15 @@ interface AssistantApi {
     suspend fun deleteTask(
         @Path("id") id: Long,
     ): Response<ResponseBody>
+
+    @GET("$ASSISTANT/task/{id}/notify")
+    suspend fun notifyState(
+        @Path("id") id: Long,
+    ): OcsEnvelope<NotifyStateDto>
+
+    /** Core task types (keys only are used, to detect optional features like the Context Agent). */
+    @GET("$OCS/taskprocessing/tasktypes")
+    suspend fun coreTaskTypes(): OcsEnvelope<CoreTaskTypesData>
 
     @POST("$ASSISTANT/task/{id}/notify")
     suspend fun notifyWhenReady(
@@ -145,20 +156,21 @@ interface AssistantApi {
     @GET("$CHAT/sessions")
     suspend fun chatSessions(): List<ChatSessionDto>
 
-    @PUT("$CHAT/new_session")
+    // RESTful session routes, assistant 3.x (NC 33+).
+    @POST("$CHAT/sessions")
     suspend fun newChatSession(
-        @Query("timestamp") timestamp: Long,
-        @Query("title") title: String? = null,
+        @Body request: NewSessionRequest,
     ): NewSessionResponse
 
-    @PATCH("$CHAT/update_session")
+    @PUT("$CHAT/sessions/{id}")
     suspend fun updateChatSession(
+        @Path("id") sessionId: Long,
         @Body request: UpdateSessionRequest,
     ): Response<ResponseBody>
 
-    @HTTP(method = "DELETE", path = "$CHAT/delete_session")
+    @DELETE("$CHAT/sessions/{id}")
     suspend fun deleteChatSession(
-        @Query("sessionId") sessionId: Long,
+        @Path("id") sessionId: Long,
     ): Response<ResponseBody>
 
     @GET("$CHAT/messages")

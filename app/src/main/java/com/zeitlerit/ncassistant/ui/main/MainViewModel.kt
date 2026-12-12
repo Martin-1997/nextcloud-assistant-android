@@ -27,6 +27,13 @@ data class MainUiState(
     val sharedText: String? = null,
 ) {
     val selectedType: TaskType? get() = taskTypes.firstOrNull { it.id == selectedTypeId }
+
+    /**
+     * Task types grouped like the web UI's list (assistant 3.3+ categories), in
+     * order of each group's highest-priority type. Null name = no category info.
+     */
+    val groupedTaskTypes: List<Pair<String?, List<TaskType>>>
+        get() = taskTypes.groupBy { it.categoryName }.toList()
 }
 
 @HiltViewModel
@@ -40,6 +47,9 @@ class MainViewModel
     ) : ViewModel() {
         private val _state = MutableStateFlow(MainUiState(serverUrl = authRepository.currentCredentials()?.serverUrl))
         val state: StateFlow<MainUiState> = _state.asStateFlow()
+
+        /** Major version of the connected Nextcloud, to warn about unsupported (< 33) servers. */
+        val serverMajorVersion: StateFlow<Int?> = themeRepository.serverMajorVersion
 
         init {
             refresh()

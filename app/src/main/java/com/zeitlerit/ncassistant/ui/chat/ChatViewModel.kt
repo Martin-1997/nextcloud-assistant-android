@@ -36,6 +36,8 @@ data class ChatUiState(
     val lastAgencyConfirm: Boolean? = null,
     /** Set once the user explicitly started a new conversation, so no session is auto-opened. */
     val userStartedNew: Boolean = false,
+    /** The Context Agent is installed: offer example requests it can carry out. */
+    val agencyAvailable: Boolean = false,
 ) {
     val activeSession: ChatSession? get() = sessions.firstOrNull { it.id == activeSessionId }
 
@@ -67,6 +69,11 @@ class ChatViewModel
 
         init {
             loadSessions(selectFirst = true)
+            viewModelScope.launch {
+                runCatching { repository.agencyAvailable() }.onSuccess { available ->
+                    _state.update { it.copy(agencyAvailable = available) }
+                }
+            }
         }
 
         fun loadSessions(selectFirst: Boolean = false) {
@@ -278,6 +285,21 @@ class ChatViewModel
             }
         }
 
+        /** Memories: toggle whether the assistant takes this conversation into account in all new ones. */
+        fun setRemembered(
+            session: ChatSession,
+            remembered: Boolean,
+        ) {
+            updateSession(session.id) { it.copy(isRemembered = remembered) }
+            viewModelScope.launch {
+                runCatching { repository.setRemembered(session.id, remembered) }
+                    .onFailure { e ->
+                        updateSession(session.id) { it.copy(isRemembered = !remembered) }
+                        _toasts.tryEmit(e.userMessage())
+                    }
+            }
+        }
+
         fun deleteSession(session: ChatSession) {
             viewModelScope.launch {
                 runCatching { repository.deleteSession(session.id) }
@@ -291,8 +313,13 @@ class ChatViewModel
         private fun updateSessionTitle(
             sessionId: Long,
             title: String,
+        ) = updateSession(sessionId) { it.copy(title = title) }
+
+        private fun updateSession(
+            sessionId: Long,
+            change: (ChatSession) -> ChatSession,
         ) {
-            _state.update { s -> s.copy(sessions = s.sessions.map { if (it.id == sessionId) it.copy(title = title) else it }) }
+            _state.update { s -> s.copy(sessions = s.sessions.map { if (it.id == sessionId) change(it) else it }) }
         }
 
         fun dismissError() {

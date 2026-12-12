@@ -28,6 +28,22 @@ data class TaskTypeDto(
     val optionalInputShapeDefaults: JsonElement? = null,
     val outputShape: JsonElement? = null,
     val optionalOutputShape: JsonElement? = null,
+    /** Assistant 3.3+: grouping used by the web UI's task type list. */
+    val category: TaskCategoryDto? = null,
+    /** Assistant 3.4+: name of the provider that will process tasks of this type. */
+    val preferredProviderName: String? = null,
+)
+
+@Serializable
+data class TaskCategoryDto(
+    val id: String,
+    val name: String,
+)
+
+/** GET .../task/{id}/notify: all fields are null when no notification was requested. */
+@Serializable
+data class NotifyStateDto(
+    val id: Long? = null,
 )
 
 @Serializable
@@ -89,4 +105,9 @@ data class FileShareData(
 data class SavedFileData(
     val fileId: Long? = null,
     val path: String? = null,
+)
+
+@Serializable
+data class CoreTaskTypesData(
+    val types: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
 )

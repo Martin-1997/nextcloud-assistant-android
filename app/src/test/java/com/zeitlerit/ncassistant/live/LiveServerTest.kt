@@ -6,6 +6,7 @@ import com.zeitlerit.ncassistant.data.auth.Credentials
 import com.zeitlerit.ncassistant.data.network.AuthInterceptor
 import com.zeitlerit.ncassistant.data.network.SsoNetworkClient
 import com.zeitlerit.ncassistant.data.repository.ChatRepository
+import com.zeitlerit.ncassistant.data.repository.MIN_NEXTCLOUD_VERSION
 import com.zeitlerit.ncassistant.data.repository.TaskRepository
 import com.zeitlerit.ncassistant.data.repository.ThemeRepository
 import com.zeitlerit.ncassistant.di.PLACEHOLDER_BASE_URL
@@ -25,6 +26,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -95,6 +97,10 @@ class LiveServerTest {
             assertTrue("chatty-llm" in ids)
             assertTrue("core:text2text" in ids)
             assertTrue("core:text2image" in ids)
+            // Assistant 3.x (NC 33+): categories and provider names.
+            assertEquals("chat", types.first { it.isChat }.categoryId)
+            assertTrue(types.all { it.categoryName != null })
+            assertNotNull(types.first { it.id == "core:text2text" }.providerName)
         }
 
     @Test
@@ -104,6 +110,7 @@ class LiveServerTest {
             val theme = ThemeRepository(api)
             theme.refresh()
             assertNotNull(theme.colors.value?.primaryHex)
+            assertTrue((theme.serverMajorVersion.value ?: 0) >= MIN_NEXTCLOUD_VERSION)
         }
 
     @Test
@@ -114,11 +121,16 @@ class LiveServerTest {
             val type = repo.taskTypes().first { it.id == "core:text2text" }
             val values = TaskForm.initialValues(type) + ("input" to FieldValue.Text("Write a haiku"))
             val scheduled = repo.schedule(type.id, TaskForm.buildInput(type, values))
+            repo.notifyWhenReady(scheduled.id)
+            val notifyRequested = repo.isNotifyRequested(scheduled.id)
+            repo.cancelNotify(scheduled.id)
             val done = withTimeout(60_000) { repo.observe(scheduled.id, intervalMillis = 500).last() }
 
             assertEquals(TaskStatus.Successful, done.status)
             assertTrue(done.output["output"]!!.textOrNull()!!.contains("Write a haiku"))
             assertTrue(repo.tasks(type.id).any { it.id == scheduled.id })
+            // The worker may have finished the task before the request was stored, so only check when it was.
+            if (notifyRequested) assertFalse(repo.isNotifyRequested(scheduled.id))
 
             repo.delete(scheduled.id)
             assertTrue(repo.tasks(type.id).none { it.id == scheduled.id })
@@ -178,6 +190,12 @@ class LiveServerTest {
 
                 chat.renameSession(session.id, "Renamed")
                 assertTrue(chat.sessions().any { it.id == session.id && it.title == "Renamed" })
+
+                // Memories
+                chat.setRemembered(session.id, true)
+                assertTrue(chat.sessions().single { it.id == session.id }.isRemembered)
+                chat.setRemembered(session.id, false)
+                assertFalse(chat.sessions().single { it.id == session.id }.isRemembered)
             } finally {
                 chat.deleteSession(session.id)
             }

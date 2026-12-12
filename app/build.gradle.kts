@@ -152,6 +152,7 @@ if (playServiceAccountFile.exists()) {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation(libs.markdown.renderer.m3)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)

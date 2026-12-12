@@ -87,6 +87,16 @@ class TaskRepository
             api.deleteTask(id).requireSuccess()
         }
 
+        /** Whether a "notify me when ready" request exists for the task. */
+        suspend fun isNotifyRequested(taskId: Long): Boolean =
+            api
+                .notifyState(taskId)
+                .ocs.data.id != null
+
+        suspend fun cancelNotify(taskId: Long) {
+            api.cancelNotifyWhenReady(taskId).requireSuccess()
+        }
+
         /** Ask the server to send a Nextcloud notification when the task is done. */
         suspend fun notifyWhenReady(id: Long) {
             api.notifyWhenReady(id).requireSuccess()

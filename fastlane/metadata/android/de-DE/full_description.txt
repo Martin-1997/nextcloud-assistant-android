@@ -2,8 +2,10 @@ Ein inoffizieller Android-Client für die <b>Nextcloud Assistant</b>-App. Alle K
 
 <b>Funktionen</b>
 <ul>
-<li>Mit KI chatten: Unterhaltungen mit Verlauf, Antworten neu erzeugen, Unterhaltungen umbenennen und löschen, automatische Titel</li>
+<li>Mit KI chatten: Unterhaltungen mit Verlauf, Antworten neu erzeugen, Unterhaltungen umbenennen und löschen, automatische Titel, formatierte (Markdown-)Antworten</li>
+<li>Erinnerungen: Der Assistent kann sich eine Unterhaltung merken und sie in jeder neuen berücksichtigen</li>
 <li>Vom Context Agent vorgeschlagene Aktionen bestätigen oder ablehnen</li>
+<li>Aufgabentypen nach Kategorien gruppiert, mit Angabe des verarbeitenden KI-Anbieters</li>
 <li>Alle Aufgabentypen deines Servers: Text erzeugen, zusammenfassen, Überschrift, Themen, umformulieren, übersetzen, Bilder und Sticker erzeugen, Sprache zu Text und mehr</li>
 <li>Formulare werden dynamisch aus der Beschreibung des Servers erzeugt – neue Aufgabentypen funktionieren ohne App-Update</li>
 <li>Dateien und Bilder hochladen, Audio aufnehmen oder Text aus Dokumenten importieren</li>
@@ -14,4 +16,4 @@ Ein inoffizieller Android-Client für die <b>Nextcloud Assistant</b>-App. Alle K
 <li>Verwendet die Theming-Farbe deines Servers</li>
 </ul>
 
-Benötigt Nextcloud 32 oder neuer mit der Assistant-App und mindestens einem KI-Anbieter.
+Benötigt Nextcloud 33 oder neuer mit der Assistant-App und mindestens einem KI-Anbieter.
