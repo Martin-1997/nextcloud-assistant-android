@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        savedInstanceState?.getString(KEY_SHARED_TEXT)?.let { sharedText.value = it }
         handleIntent(intent)
         val isLoggedIn = authRepository.currentCredentials() != null
         setContent {
@@ -73,12 +74,28 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIntent(intent)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        sharedText.value?.let { outState.putString(KEY_SHARED_TEXT, it) }
+    }
+
+    /**
+     * Takes the shared text out of the intent so that a recreated activity
+     * (rotation) does not apply it again over the user's edits. Text not yet
+     * applied survives recreation via the saved instance state.
+     */
     private fun handleIntent(intent: Intent?) {
         if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
             intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { sharedText.value = it }
+            intent.removeExtra(Intent.EXTRA_TEXT)
         }
+    }
+
+    private companion object {
+        const val KEY_SHARED_TEXT = "shared_text"
     }
 }

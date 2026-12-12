@@ -14,5 +14,6 @@ object LoginPreview {
             AuthRepository(FakeCredentialStore(), FakeSsoAccountManager()),
             ThemeRepository(TestServer().api),
             FakeSsoLoginManager().apply { filesAppInstalled = true },
+            androidx.lifecycle.SavedStateHandle(),
         )
 }

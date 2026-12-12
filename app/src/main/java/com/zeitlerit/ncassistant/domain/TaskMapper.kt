@@ -68,7 +68,7 @@ fun TaskDto.toDomain(): Task =
         endedAt = endedAt,
         completionExpectedAt = completionExpectedAt,
         appId = appId,
-        errorMessage = errorMessage,
+        errorMessage = userFacingErrorMessage?.takeIf { it.isNotBlank() } ?: errorMessage,
     )
 
 /** Task types sorted the way the web UI shows them (lower priority first). */

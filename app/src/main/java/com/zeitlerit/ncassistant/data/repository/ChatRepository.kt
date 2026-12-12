@@ -122,8 +122,9 @@ class ChatRepository
                     return GeneratedAnswer(body.toDomain(), PendingAgencyActions.from(body.sessionAgencyPendingActions))
                 }
                 if (response.code() != HTTP_EXPECTATION_FAILED) {
-                    val error = response.errorBody()?.string()?.let(::extractServerError)
-                    throw ApiException(errorText(error), response.code())
+                    val raw = response.errorBody()?.string()
+                    val message = raw?.let(::userFacingError) ?: errorText(raw?.let(::extractServerError))
+                    throw ApiException(message, response.code())
                 }
                 delay(intervalMillis)
             }
@@ -183,3 +184,14 @@ class ChatRepository
 fun interface Clock {
     fun nowSeconds(): Long
 }
+
+/** Newer Assistant versions add a displayable `userFacingErrorMessage` to failed-generation responses. */
+internal fun userFacingError(raw: String): String? =
+    runCatching {
+        (
+            com.zeitlerit.ncassistant.di.AppJson
+                .parseToJsonElement(raw) as? kotlinx.serialization.json.JsonObject
+        )?.get("userFacingErrorMessage")
+            ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+            ?.takeIf { it.isNotBlank() }
+    }.getOrNull()

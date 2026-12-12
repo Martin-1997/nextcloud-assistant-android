@@ -235,10 +235,48 @@ private fun FileField(
         rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
             actions.onAddFiles(field.key, uris)
         }
+    var micDenied by androidx.compose.runtime.saveable
+        .rememberSaveable { mutableStateOf<Boolean?>(null) }
     val micPermission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) actions.onStartRecording(field.key)
+            if (granted) {
+                actions.onStartRecording(field.key)
+            } else {
+                // No rationale after a denial means "don't ask again": only the settings can help.
+                val activity = context.findActivity()
+                micDenied =
+                    activity == null ||
+                    !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(
+                        activity,
+                        android.Manifest.permission.RECORD_AUDIO,
+                    )
+            }
         }
+    micDenied?.let { permanent ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { micDenied = null },
+            text = { Text(stringResource(if (permanent) R.string.mic_permission_settings else R.string.mic_permission_denied)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    micDenied = null
+                    if (permanent) {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.fromParts("package", context.packageName, null),
+                            ),
+                        )
+                    }
+                }) { Text(stringResource(if (permanent) R.string.open_settings else android.R.string.ok)) }
+            },
+            dismissButton =
+                if (permanent) {
+                    { androidx.compose.material3.TextButton(onClick = { micDenied = null }) { Text(stringResource(R.string.cancel)) } }
+                } else {
+                    null
+                },
+        )
+    }
     val isAudio = field.type.elementType == ShapeType.Audio
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -290,3 +328,10 @@ private fun FileField(
         }
     }
 }
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? =
+    when (this) {
+        is android.app.Activity -> this
+        is android.content.ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }

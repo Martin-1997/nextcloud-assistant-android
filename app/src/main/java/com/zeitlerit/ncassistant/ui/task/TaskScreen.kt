@@ -89,21 +89,36 @@ fun TaskScreen(
             onSharedTextConsumed()
         }
     }
+    // Never leave the microphone running when this task screen is left or the app is backgrounded.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(viewModel, lifecycleOwner) {
+        val observer =
+            androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) viewModel.cancelRecording()
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.cancelRecording()
+        }
+    }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is TaskEvent.Message -> snackbar.showSnackbar(event.text)
+                is TaskEvent.Message -> snackbar.showSnackbar(event.text.asString(context))
                 is TaskEvent.OpenFile -> {
                     val intent =
                         if (event.share) {
+                            // The grant only travels via data/ClipData, not EXTRA_STREAM alone.
+                            val send =
+                                Intent(Intent.ACTION_SEND)
+                                    .setType(event.mimeType ?: "*/*")
+                                    .putExtra(Intent.EXTRA_STREAM, event.uri)
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            send.clipData = ClipData.newRawUri(null, event.uri)
                             Intent
-                                .createChooser(
-                                    Intent(Intent.ACTION_SEND)
-                                        .setType(event.mimeType ?: "*/*")
-                                        .putExtra(Intent.EXTRA_STREAM, event.uri)
-                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                                    null,
-                                )
+                                .createChooser(send, null)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         } else {
                             Intent(Intent.ACTION_VIEW)
                                 .setDataAndType(event.uri, event.mimeType ?: "*/*")
@@ -212,7 +227,16 @@ fun TaskScreen(
             }
             state.currentTask?.let { task ->
                 item(key = "result") {
-                    ResultCard(task, type, state.notifyRequested, viewModel::cancelCurrent, viewModel::notifyWhenReady, outputActions)
+                    ResultCard(
+                        task,
+                        type,
+                        state.notifyRequested,
+                        state.pollError,
+                        viewModel::cancelCurrent,
+                        viewModel::notifyWhenReady,
+                        viewModel::retryPolling,
+                        outputActions,
+                    )
                 }
             }
             item {
@@ -237,8 +261,10 @@ private fun ResultCard(
     task: Task,
     type: TaskType,
     notifyRequested: Boolean,
+    pollError: String?,
     onCancel: () -> Unit,
     onNotify: () -> Unit,
+    onRetryPolling: () -> Unit,
     outputActions: OutputActions,
 ) {
     Card(
@@ -247,6 +273,11 @@ private fun ResultCard(
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.result), style = MaterialTheme.typography.titleMedium)
+            if (pollError != null && !task.status.isFinished) {
+                Text(stringResource(R.string.task_poll_failed, pollError), color = MaterialTheme.colorScheme.error)
+                OutlinedButton(onClick = onRetryPolling) { Text(stringResource(R.string.retry)) }
+                return@Column
+            }
             when (task.status) {
                 TaskStatus.Successful -> TaskOutputs(task, type.allOutputs, outputActions)
                 TaskStatus.Failed ->

@@ -4,6 +4,7 @@ import com.zeitlerit.ncassistant.fakes.FakeCredentialStore
 import com.zeitlerit.ncassistant.fakes.FakeLoginFlowV2Api
 import com.zeitlerit.ncassistant.fakes.FakeSsoAccountManager
 import kotlinx.coroutines.test.runTest
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -45,6 +46,35 @@ class AuthRepositoryTest {
             assertEquals(Credentials("https://cloud.example.com", "alice", "app-password-123"), result.credentials)
             assertEquals(3, api.pollCallCount)
             assertEquals(Credentials("https://cloud.example.com", "alice", "app-password-123"), credentialStore.load())
+        }
+
+    @Test
+    fun `awaitCompletion stops on error statuses other than 404`() =
+        runTest {
+            val api =
+                FakeLoginFlowV2Api(
+                    mutableListOf(retrofit2.Response.error(500, "".toResponseBody(null))),
+                )
+
+            val result = repository.awaitCompletion(session(api), pollIntervalMillis = 1)
+
+            check(result is LoginFlowResult.Error)
+            assertEquals(1, api.pollCallCount)
+            assertNull(credentialStore.load())
+        }
+
+    @Test
+    fun `awaitCompletion keeps the entered https URL when the server reports http`() =
+        runTest {
+            val api =
+                FakeLoginFlowV2Api(
+                    mutableListOf(FakeLoginFlowV2Api.success("http://cloud.example.com", "alice", "pw")),
+                )
+
+            val result = repository.awaitCompletion(session(api), pollIntervalMillis = 1)
+
+            check(result is LoginFlowResult.Success)
+            assertEquals("https://cloud.example.com", result.credentials.serverUrl)
         }
 
     @Test

@@ -38,16 +38,30 @@ class SsoNetworkClient
     ) {
         private val gson = Gson()
 
-        @Volatile
+        private val lock = Any()
+
+        // Guarded by [lock]. Keyed by account name and token, so a re-granted
+        // account with a new token gets a new client.
         private var cached: Pair<String, NextcloudAPI>? = null
 
-        private fun currentApi(): NextcloudAPI {
-            val account = SingleAccountHelper.getCurrentSingleSignOnAccount(context)
-            cached?.let { (accountName, api) -> if (accountName == account.name) return api }
-            cached?.second?.close()
-            val api = NextcloudAPI(context, account, gson)
-            cached = account.name to api
-            return api
+        private fun currentApi(): NextcloudAPI =
+            synchronized(lock) {
+                val account = SingleAccountHelper.getCurrentSingleSignOnAccount(context)
+                val key = "${account.name}\u0000${account.token}"
+                cached?.let { (cachedKey, api) -> if (cachedKey == key) return api }
+                // A replaced client may still be serving an in-flight call on
+                // another thread, so it is not closed here; [reset] closes it.
+                val api = NextcloudAPI(context, account, gson)
+                cached = key to api
+                api
+            }
+
+        /** Closes the AIDL client (sign-out). */
+        fun reset() {
+            synchronized(lock) {
+                cached?.second?.let { runCatching { it.close() } }
+                cached = null
+            }
         }
 
         fun execute(request: Request): Response =

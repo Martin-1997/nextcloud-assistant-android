@@ -117,6 +117,56 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `leaving a conversation while it is generating cancels it and unlocks sending`() =
+        runBlocking {
+            server.enqueue("GET $chat/sessions", "[]")
+            server.enqueue("PUT $chat/new_session", """{"session":{"id":5,"user_id":"u","title":null,"timestamp":1700000000}}""")
+            server.enqueue("PUT $chat/new_message", message(10, "human", "Hello"))
+            server.enqueue("GET $chat/generate", """{"taskId":77}""")
+            server.always("GET $chat/check_generation", """{"task_status":1,"slow_pickup":false}""", code = 417)
+
+            val vm = viewModel()
+            waitUntil { !vm.state.value.sessionsLoading }
+            vm.onInputChange("Hello")
+            vm.send()
+            waitUntil { server.requestsTo("GET $chat/check_generation").isNotEmpty() }
+            vm.newConversation()
+            vm.onInputChange("Next")
+
+            val state = vm.state.value
+            assertFalse(state.generating)
+            assertEquals(emptyList<Any>(), state.messages)
+            assertEquals(true, state.canSend)
+        }
+
+    @Test
+    fun `a failed regenerate keeps the previous answer`() =
+        runBlocking {
+            server.enqueue("GET $chat/sessions", """[{"id":2,"title":"New","timestamp":2}]""")
+            server.enqueue("GET $chat/messages", "[${message(2, "human", "Q", 2)},${message(3, "assistant", "A", 2)}]")
+            server.enqueue(
+                "GET $chat/check_session",
+                """{"messageTaskId":null,"titleTaskId":null,"sessionTitle":"New","sessionAgencyPendingActions":null}""",
+            )
+            server.enqueue("GET $chat/regenerate", """{"error":"boom"}""", code = 500)
+
+            val vm = viewModel()
+            waitUntil { vm.state.value.messages.size == 2 }
+            vm.regenerate(
+                vm.state.value.messages
+                    .last(),
+            )
+            waitUntil { vm.state.value.error != null }
+
+            assertEquals(
+                listOf("Q", "A"),
+                vm.state.value.messages
+                    .map { it.content },
+            )
+            assertFalse(vm.state.value.generating)
+        }
+
+    @Test
     fun `deleting the active session starts a new conversation`() =
         runBlocking {
             server.enqueue("GET $chat/sessions", """[{"id":2,"title":"New","timestamp":2}]""")

@@ -73,6 +73,7 @@ class NextcloudSsoManager
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
+        private val ssoNetworkClient: com.zeitlerit.ncassistant.data.network.SsoNetworkClient,
     ) : SsoAccountManager,
         SsoLoginManager {
         // replay = 1 so an event emitted before LoginViewModel's collector
@@ -93,11 +94,20 @@ class NextcloudSsoManager
                 isFilesAppInstalled { pkg -> runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess }
             }
 
-        /** No official "clear account" API exists in the library — this
-         *  mirrors commitCurrentAccount's own storage mechanism (writing to
-         *  its SharedPreferences key) by committing an empty account name,
-         *  so a later getCurrentSingleSignOnAccount() call finds nothing. */
-        override fun clearAccount() = SingleAccountHelper.commitCurrentAccount(context, "")
+        /**
+         * Removes everything the SSO library stored for this app: the cached auth
+         * tokens and its own preferences (which hold the serialized account,
+         * including the token, in plain text), and drops the open AIDL client.
+         */
+        override fun clearAccount() {
+            ssoNetworkClient.reset()
+            runCatching { AccountImporter.clearAllAuthTokens(context) }
+            AccountImporter
+                .getSharedPreferences(context)
+                .edit()
+                .clear()
+                .commit()
+        }
 
         /** Launches the library's account chooser. Its result arrives later,
          *  via [handleActivityResult] — see this class's kdoc. */

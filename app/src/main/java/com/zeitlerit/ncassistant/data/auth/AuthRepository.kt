@@ -1,9 +1,11 @@
 package com.zeitlerit.ncassistant.data.auth
 
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -56,21 +58,33 @@ class AuthRepository
          */
         suspend fun beginLoginFlow(rawServerUrl: String): LoginFlowSession {
             val serverUrl = normalizeServerUrl(rawServerUrl)
-            val api = buildLoginFlowApi(serverUrl)
-            val response = api.initiate()
-            return LoginFlowSession(
-                serverUrl = serverUrl,
-                api = api,
-                pollToken = response.poll.token,
-                pollEndpoint = response.poll.endpoint,
-                browserLoginUrl = response.login,
-            )
+            val response = buildLoginFlowApi(serverUrl).initiate()
+            // Never follow server-supplied URLs to another host or a weaker scheme:
+            // the app password is exchanged at pollEndpoint and later used against
+            // the stored server URL.
+            requireSameOrigin(serverUrl, response.poll.endpoint, "poll endpoint")
+            requireSameOrigin(serverUrl, response.login, "login page")
+            return resumeLoginFlow(serverUrl, response.poll.endpoint, response.poll.token, response.login)
         }
+
+        /** Recreates a session from saved state (e.g. after process death while in the browser). */
+        fun resumeLoginFlow(
+            serverUrl: String,
+            pollEndpoint: String,
+            pollToken: String,
+            browserLoginUrl: String,
+        ) = LoginFlowSession(
+            serverUrl = serverUrl,
+            api = buildLoginFlowApi(serverUrl),
+            pollToken = pollToken,
+            pollEndpoint = pollEndpoint,
+            browserLoginUrl = browserLoginUrl,
+        )
 
         /**
          * Polls until the user completes the browser login, the given timeout
-         * elapses, or a non-recoverable error occurs. The server returns 404
-         * for "not done yet", which is the expected steady state while waiting.
+         * elapses, or a non-recoverable error occurs. Per the Login Flow v2
+         * protocol, 404 means "not done yet"; any other error status aborts.
          */
         @Suppress("TooGenericExceptionCaught")
         suspend fun awaitCompletion(
@@ -85,17 +99,17 @@ class AuthRepository
                         while (result == null) {
                             val response = session.api.poll(session.pollEndpoint, session.pollToken)
                             val body = response.body()
-                            result =
-                                if (response.isSuccessful && body != null) {
-                                    Credentials(
-                                        serverUrl = body.server.trimEnd('/'),
-                                        username = body.loginName,
-                                        appPassword = body.appPassword,
-                                    )
-                                } else {
-                                    delay(pollIntervalMillis)
-                                    null
-                                }
+                            when {
+                                response.isSuccessful && body != null ->
+                                    result =
+                                        Credentials(
+                                            serverUrl = trustedServerUrl(session.serverUrl, body.server),
+                                            username = body.loginName,
+                                            appPassword = body.appPassword,
+                                        )
+                                response.code() == HTTP_NOT_FOUND -> delay(pollIntervalMillis)
+                                else -> throw LoginFlowException("Login failed (HTTP ${response.code()})")
+                            }
                         }
                         result
                     }
@@ -105,6 +119,8 @@ class AuthRepository
                 } else {
                     LoginFlowResult.TimedOut
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 LoginFlowResult.Error(e.message ?: "Unknown error")
             }
@@ -122,7 +138,13 @@ class AuthRepository
 
         private fun buildLoginFlowApi(serverUrl: String): LoginFlowV2Api {
             val json = Json { ignoreUnknownKeys = true }
-            val okHttpClient = OkHttpClient.Builder().build()
+            // No redirects: an HTTPS endpoint must not be able to move the exchange elsewhere.
+            val okHttpClient =
+                OkHttpClient
+                    .Builder()
+                    .followRedirects(false)
+                    .followSslRedirects(false)
+                    .build()
             val retrofit =
                 Retrofit
                     .Builder()
@@ -134,7 +156,52 @@ class AuthRepository
         }
 
         private companion object {
+            const val HTTP_NOT_FOUND = 404
             const val DEFAULT_POLL_INTERVAL_MS = 1_500L
             const val DEFAULT_LOGIN_TIMEOUT_MS = 10 * 60 * 1_000L
         }
     }
+
+class LoginFlowException(
+    message: String,
+) : Exception(message)
+
+/**
+ * Throws unless [url] is an http(s) URL on the same host and port as [serverUrl]
+ * whose scheme is not weaker (no https -> http downgrade).
+ */
+internal fun requireSameOrigin(
+    serverUrl: String,
+    url: String,
+    what: String,
+) {
+    if (!isSameOriginNoDowngrade(serverUrl, url)) {
+        throw LoginFlowException("The server returned an untrusted $what ($url). Check the server's overwrite.cli.url setting.")
+    }
+}
+
+internal fun isSameOriginNoDowngrade(
+    serverUrl: String,
+    url: String,
+): Boolean {
+    val base = serverUrl.toHttpUrlOrNull()
+    val candidate = url.toHttpUrlOrNull()
+    if (base == null || candidate == null) return false
+    val sameHost = candidate.host.equals(base.host, ignoreCase = true)
+    val noDowngrade = !base.isHttps || candidate.isHttps
+    // Same scheme must also mean same port; an http -> https upgrade may change it.
+    val portOk = candidate.scheme != base.scheme || candidate.port == base.port
+    return sameHost && noDowngrade && portOk
+}
+
+/**
+ * The server URL to store: the one returned by the server (it may include a
+ * sub-path) only if it passes the same-origin check, otherwise what the user typed.
+ */
+internal fun trustedServerUrl(
+    enteredUrl: String,
+    returnedUrl: String,
+): String {
+    val returned = returnedUrl.trim().trimEnd('/')
+    return if (isSameOriginNoDowngrade(enteredUrl, returned)) returned else enteredUrl
+}

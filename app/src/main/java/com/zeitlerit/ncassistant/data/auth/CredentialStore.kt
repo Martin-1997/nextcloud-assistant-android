@@ -51,7 +51,8 @@ class CredentialStore
                 .putString(KEY_USERNAME, credentials.username)
                 .putString(KEY_APP_PASSWORD, credentials.appPassword)
                 .putBoolean(KEY_IS_SSO, credentials.isSso)
-                .apply()
+                .commit()
+                .also { check(it) { "Could not store the credentials" } }
         }
 
         override fun load(): Credentials? {
@@ -63,7 +64,8 @@ class CredentialStore
         }
 
         override fun clear() {
-            prefs.edit().clear().apply()
+            // Synchronous: a process kill right after sign-out must not resurrect the session.
+            check(prefs.edit().clear().commit()) { "Could not delete the stored credentials" }
         }
 
         private companion object {

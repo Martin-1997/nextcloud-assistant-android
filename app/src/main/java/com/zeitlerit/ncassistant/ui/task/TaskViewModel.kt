@@ -3,6 +3,7 @@ package com.zeitlerit.ncassistant.ui.task
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.zeitlerit.ncassistant.R
 import com.zeitlerit.ncassistant.data.api.userMessage
 import com.zeitlerit.ncassistant.data.local.LocalFile
 import com.zeitlerit.ncassistant.data.local.LocalFileAccess
@@ -14,7 +15,9 @@ import com.zeitlerit.ncassistant.domain.Task
 import com.zeitlerit.ncassistant.domain.TaskForm
 import com.zeitlerit.ncassistant.domain.TaskType
 import com.zeitlerit.ncassistant.domain.UploadedFile
+import com.zeitlerit.ncassistant.ui.common.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,12 +43,14 @@ data class TaskUiState(
     val history: List<Task> = emptyList(),
     val historyLoading: Boolean = false,
     val notifyRequested: Boolean = false,
+    /** Polling the running task failed; progress is no longer being tracked. */
+    val pollError: String? = null,
 )
 
 /** One-off UI events. */
 sealed interface TaskEvent {
     data class Message(
-        val text: String,
+        val text: UiText,
     ) : TaskEvent
 
     data class OpenFile(
@@ -70,6 +75,7 @@ class TaskViewModel
         val events: SharedFlow<TaskEvent> = _events.asSharedFlow()
 
         private var pollJob: Job? = null
+        private var submitJob: Job? = null
 
         fun bind(type: TaskType) {
             if (_state.value.type?.id == type.id) return
@@ -97,10 +103,13 @@ class TaskViewModel
         fun resetForm() {
             val type = _state.value.type ?: return
             pollJob?.cancel()
+            submitJob?.cancel()
             _state.update {
                 it.copy(
                     values = TaskForm.initialValues(type),
                     currentTask = null,
+                    submitting = false,
+                    pollError = null,
                     invalidKeys = emptySet(),
                     notifyRequested = false,
                 )
@@ -141,15 +150,23 @@ class TaskViewModel
         }
 
         fun startRecording(key: String) {
+            if (_state.value.recordingField != null) return
             runCatching { recorder.start() }
                 .onSuccess { _state.update { it.copy(recordingField = key) } }
-                .onFailure { emit("Could not start recording: ${it.message}") }
+                .onFailure { emit(UiText.Res(R.string.recording_failed, it.message.orEmpty())) }
+        }
+
+        /** Called when the screen goes away or the app goes to the background: never keep the mic open. */
+        fun cancelRecording() {
+            if (_state.value.recordingField == null) return
+            recorder.cancel()
+            _state.update { it.copy(recordingField = null) }
         }
 
         fun stopRecording() {
             val key = _state.value.recordingField ?: return
             _state.update { it.copy(recordingField = null) }
-            val file = recorder.stop() ?: return emit("Nothing was recorded")
+            val file = recorder.stop() ?: return emit(UiText.Res(R.string.recording_empty))
             launchFieldJob(key) {
                 appendFiles(key, listOf(upload(localFiles.readFile(file))))
                 file.delete()
@@ -186,6 +203,8 @@ class TaskViewModel
         fun submit() {
             val s = _state.value
             val type = s.type ?: return
+            // The Run button is disabled in these states, but a double tap can arrive before recomposition.
+            if (s.submitting || s.busyFields.isNotEmpty() || s.recordingField != null) return
             val missing = TaskForm.missingRequired(type, s.values)
             val invalid = TaskForm.invalidFields(type, s.values)
             if (missing.isNotEmpty() || invalid.isNotEmpty()) {
@@ -198,27 +217,31 @@ class TaskViewModel
                 }
                 return
             }
-            _state.update { it.copy(submitting = true, notifyRequested = false) }
-            viewModelScope.launch {
-                runCatching { repository.schedule(type.id, TaskForm.buildInput(type, s.values)) }
-                    .onSuccess { task ->
-                        _state.update { it.copy(submitting = false, currentTask = task) }
-                        follow(task.id)
-                    }.onFailure { e ->
-                        _state.update { it.copy(submitting = false) }
-                        emit(e.userMessage())
-                    }
-            }
+            _state.update { it.copy(submitting = true, notifyRequested = false, pollError = null) }
+            submitJob =
+                viewModelScope.launch {
+                    runCatching { repository.schedule(type.id, TaskForm.buildInput(type, s.values)) }
+                        .onSuccess { task ->
+                            _state.update { it.copy(submitting = false, currentTask = task) }
+                            follow(task.id)
+                        }.onFailure { e ->
+                            _state.update { it.copy(submitting = false) }
+                            emit(e.userMessage())
+                        }
+                }
         }
 
         private fun follow(taskId: Long) {
             pollJob?.cancel()
             pollJob =
                 viewModelScope.launch {
+                    _state.update { it.copy(pollError = null) }
                     repository
                         .observe(taskId)
-                        .catch { emit(it.userMessage()) }
-                        .collect { task ->
+                        .catch { e ->
+                            if (e is CancellationException) throw e
+                            _state.update { s -> if (s.currentTask?.id == taskId) s.copy(pollError = e.userMessage()) else s }
+                        }.collect { task ->
                             _state.update { s -> if (s.currentTask?.id == taskId) s.copy(currentTask = task) else s }
                             if (task.status.isFinished) loadHistory()
                         }
@@ -307,8 +330,17 @@ class TaskViewModel
         ) {
             viewModelScope.launch {
                 runCatching { repository.saveOutputFile(taskId, fileId) }
-                    .onSuccess { path -> emit(if (path != null) "Saved to $path" else "Saved to your Nextcloud") }
-                    .onFailure { emit(it.userMessage()) }
+                    .onSuccess { path ->
+                        emit(
+                            if (path !=
+                                null
+                            ) {
+                                UiText.Res(R.string.saved_to, path)
+                            } else {
+                                UiText.Res(R.string.saved_to_nextcloud)
+                            },
+                        )
+                    }.onFailure { emit(it.userMessage()) }
             }
         }
 
@@ -325,12 +357,19 @@ class TaskViewModel
             }
         }
 
-        private fun emit(text: String) {
+        private fun emit(text: String) = emit(UiText.Raw(text))
+
+        private fun emit(text: UiText) {
             _events.tryEmit(TaskEvent.Message(text))
         }
 
+        /** Resume tracking the current task after a polling failure. */
+        fun retryPolling() {
+            _state.value.currentTask?.let { follow(it.id) }
+        }
+
         override fun onCleared() {
-            recorder.stop()
+            recorder.cancel()
         }
 
         private fun extensionFor(mime: String?): String =

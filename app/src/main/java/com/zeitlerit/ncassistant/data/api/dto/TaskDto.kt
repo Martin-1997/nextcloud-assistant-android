@@ -57,6 +57,8 @@ data class TaskDto(
     val endedAt: Long? = null,
     val completionExpectedAt: Long? = null,
     val errorMessage: String? = null,
+    /** NC33+: the provider's failure reason, meant for display. NC32 sends no error text. */
+    val userFacingErrorMessage: String? = null,
 )
 
 @Serializable

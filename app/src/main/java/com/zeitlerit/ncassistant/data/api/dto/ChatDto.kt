@@ -25,7 +25,7 @@ data class NewSessionResponse(
 @Serializable
 data class ChatAttachmentDto(
     val type: String,
-    val fileId: Long,
+    @SerialName("file_id") val fileId: Long,
 )
 
 @Serializable

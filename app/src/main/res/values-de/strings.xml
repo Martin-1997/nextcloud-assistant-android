@@ -69,4 +69,16 @@
     <string name="task_cancelled">Die Aufgabe wurde abgebrochen.</string>
     <string name="task_failed">Die Aufgabe ist fehlgeschlagen.</string>
     <string name="untitled">Unbenannte Unterhaltung</string>
+    <string name="login_error_invalid_url">Bitte gib eine gültige Serveradresse ein</string>
+    <string name="login_error_timeout">Zeitüberschreitung bei der Anmeldung. Bitte versuche es erneut.</string>
+    <string name="login_error_generic">Anmeldung fehlgeschlagen</string>
+    <string name="recording_failed">Aufnahme konnte nicht gestartet werden: %1$s</string>
+    <string name="recording_empty">Es wurde nichts aufgenommen</string>
+    <string name="mic_permission_denied">Zum Aufnehmen wird Zugriff auf das Mikrofon benötigt.</string>
+    <string name="mic_permission_settings">Der Mikrofonzugriff ist blockiert. Erlaube ihn in den App-Einstellungen.</string>
+    <string name="open_settings">Einstellungen</string>
+    <string name="saved_to">Gespeichert unter %1$s</string>
+    <string name="saved_to_nextcloud">In deiner Nextcloud gespeichert</string>
+    <string name="task_poll_failed">Status der Aufgabe unbekannt: %1$s</string>
+    <string name="retry">Erneut versuchen</string>
 </resources>

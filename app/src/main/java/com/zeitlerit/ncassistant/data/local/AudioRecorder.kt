@@ -13,6 +13,9 @@ interface VoiceRecorder {
 
     /** Stops recording and returns the recorded file, or null if nothing was recorded. */
     fun stop(): File?
+
+    /** Stops and discards a recording in progress, if any. */
+    fun cancel()
 }
 
 /** Records microphone audio to an AAC/M4A file (for speech-to-text style inputs). */
@@ -35,15 +38,23 @@ class AudioRecorder
                     @Suppress("DEPRECATION")
                     MediaRecorder()
                 }
-            mediaRecorder.apply {
-                setAudioSource(MediaRecorder.AudioSource.MIC)
-                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                setAudioSamplingRate(SAMPLE_RATE)
-                setAudioEncodingBitRate(BIT_RATE)
-                setOutputFile(file.absolutePath)
-                prepare()
-                start()
+            try {
+                mediaRecorder.apply {
+                    setAudioSource(MediaRecorder.AudioSource.MIC)
+                    setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                    setAudioSamplingRate(SAMPLE_RATE)
+                    setAudioEncodingBitRate(BIT_RATE)
+                    setOutputFile(file.absolutePath)
+                    prepare()
+                    start()
+                }
+            } catch (
+                @Suppress("TooGenericExceptionCaught") e: Exception,
+            ) {
+                mediaRecorder.release()
+                file.delete()
+                throw e
             }
             recorder = mediaRecorder
             output = file
@@ -58,9 +69,17 @@ class AudioRecorder
             return file?.takeIf { it.exists() && it.length() > 0 }
         }
 
+        override fun cancel() {
+            stopQuietly()
+        }
+
+        /** Stops and discards any recording in progress. */
         private fun stopQuietly() {
+            runCatching { recorder?.stop() }
             runCatching { recorder?.release() }
+            output?.delete()
             recorder = null
+            output = null
         }
 
         private companion object {

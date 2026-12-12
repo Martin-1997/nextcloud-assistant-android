@@ -222,7 +222,7 @@ fun ChatScreen(
                 )
                 FilledIconButton(
                     onClick = viewModel::send,
-                    enabled = state.input.isNotBlank() && !state.generating,
+                    enabled = state.canSend,
                     modifier = Modifier.padding(start = 8.dp).testTag("chat-send"),
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.send))

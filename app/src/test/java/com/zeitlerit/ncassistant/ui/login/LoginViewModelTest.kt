@@ -52,6 +52,7 @@ class LoginViewModelTest {
             AuthRepository(credentialStore, ssoAccountManager),
             themeRepository,
             ssoLoginManager,
+            androidx.lifecycle.SavedStateHandle(),
         )
 
     @Test
@@ -119,7 +120,13 @@ class LoginViewModelTest {
             ssoLoginManager.emit(SsoEvent.Error("Nextcloud app not installed"))
             advanceUntilIdle()
 
-            assertEquals(LoginUiState.Error("Nextcloud app not installed"), viewModel.uiState)
+            assertEquals(
+                LoginUiState.Error(
+                    com.zeitlerit.ncassistant.ui.common.UiText
+                        .Raw("Nextcloud app not installed"),
+                ),
+                viewModel.uiState,
+            )
             assertEquals(1, ssoLoginManager.consumeEventCallCount)
         }
 

@@ -9,6 +9,7 @@ import com.zeitlerit.ncassistant.domain.ChatRole
 import com.zeitlerit.ncassistant.domain.ChatSession
 import com.zeitlerit.ncassistant.domain.PendingAgencyActions
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,14 +28,29 @@ data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
     val messagesLoading: Boolean = false,
     val input: String = "",
-    /** True while the assistant is producing an answer. */
+    /** True while a message is being sent or the assistant is producing an answer. */
     val generating: Boolean = false,
     val pendingActions: PendingAgencyActions = PendingAgencyActions(emptyList()),
     val error: String? = null,
+    /** The agency answer to repeat on retry, if the last failed call was one. */
+    val lastAgencyConfirm: Boolean? = null,
+    /** Set once the user explicitly started a new conversation, so no session is auto-opened. */
+    val userStartedNew: Boolean = false,
 ) {
     val activeSession: ChatSession? get() = sessions.firstOrNull { it.id == activeSessionId }
+
+    /** Nothing is open and the user hasn't started anything, so a session may be auto-opened. */
+    val isIdleWithoutConversation: Boolean get() = activeSessionId == null && !userStartedNew && !generating
+
+    val canSend: Boolean get() = input.isNotBlank() && !generating && !messagesLoading
 }
 
+/**
+ * All work belonging to the visible conversation (loading, sending, waiting for
+ * an answer) runs in [conversationJob], which is cancelled whenever the user
+ * switches conversations. Results are additionally only applied while their
+ * session is still the active one.
+ */
 @HiltViewModel
 class ChatViewModel
     @Inject
@@ -47,7 +63,7 @@ class ChatViewModel
         private val _toasts = MutableSharedFlow<String>(extraBufferCapacity = 4)
         val toasts: SharedFlow<String> = _toasts.asSharedFlow()
 
-        private var generationJob: Job? = null
+        private var conversationJob: Job? = null
 
         init {
             loadSessions(selectFirst = true)
@@ -58,7 +74,9 @@ class ChatViewModel
                 runCatching { repository.sessions() }
                     .onSuccess { sessions ->
                         _state.update { it.copy(sessions = sessions, sessionsLoading = false) }
-                        if (selectFirst && _state.value.activeSessionId == null) sessions.firstOrNull()?.let { openSession(it.id) }
+                        if (selectFirst && _state.value.isIdleWithoutConversation) {
+                            sessions.firstOrNull()?.let { openSession(it.id) }
+                        }
                     }.onFailure { e -> _state.update { it.copy(sessionsLoading = false, error = e.userMessage()) } }
             }
         }
@@ -67,35 +85,38 @@ class ChatViewModel
             _state.update { it.copy(input = text) }
         }
 
-        fun newConversation() {
-            generationJob?.cancel()
-            _state.update {
-                it.copy(
-                    activeSessionId = null,
-                    messages = emptyList(),
-                    generating = false,
-                    pendingActions = PendingAgencyActions(emptyList()),
-                    error = null,
-                )
-            }
-        }
-
-        fun openSession(sessionId: Long) {
-            generationJob?.cancel()
+        private fun switchConversation(
+            sessionId: Long?,
+            loading: Boolean,
+        ) {
+            conversationJob?.cancel()
             _state.update {
                 it.copy(
                     activeSessionId = sessionId,
                     messages = emptyList(),
-                    messagesLoading = true,
+                    messagesLoading = loading,
                     generating = false,
                     pendingActions = PendingAgencyActions(emptyList()),
                     error = null,
+                    lastAgencyConfirm = null,
+                    input = "",
                 )
             }
-            viewModelScope.launch {
-                runCatching { repository.messages(sessionId) to repository.sessionState(sessionId) }
-                    .onSuccess { (messages, sessionState) ->
-                        if (_state.value.activeSessionId != sessionId) return@onSuccess
+        }
+
+        fun newConversation() {
+            switchConversation(null, loading = false)
+            _state.update { it.copy(userStartedNew = true) }
+        }
+
+        fun openSession(sessionId: Long) {
+            switchConversation(sessionId, loading = true)
+            conversationJob =
+                viewModelScope.launch {
+                    try {
+                        val messages = repository.messages(sessionId)
+                        val sessionState = repository.sessionState(sessionId)
+                        if (!isActive(sessionId)) return@launch
                         _state.update {
                             it.copy(
                                 messages = messages,
@@ -103,91 +124,128 @@ class ChatViewModel
                                 pendingActions = sessionState.pendingActions,
                             )
                         }
-                        // An answer was still being generated (e.g. app was closed meanwhile): resume waiting.
+                        // An answer was still being generated (e.g. app closed meanwhile): resume waiting.
                         sessionState.messageTaskId?.let { awaitAnswer(sessionId, it) }
-                    }.onFailure { e -> _state.update { it.copy(messagesLoading = false, error = e.userMessage()) } }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (
+                        @Suppress("TooGenericExceptionCaught") e: Exception,
+                    ) {
+                        if (isActive(sessionId)) _state.update { it.copy(messagesLoading = false, error = e.userMessage()) }
+                    }
+                }
+        }
+
+        private fun isActive(sessionId: Long) = _state.value.activeSessionId == sessionId
+
+        fun send() {
+            val s = _state.value
+            val text = s.input.trim()
+            if (text.isEmpty() || s.generating || s.messagesLoading) return
+            val startedIn = s.activeSessionId
+            _state.update { it.copy(input = "", generating = true, error = null, lastAgencyConfirm = null) }
+            runInConversation(onError = { e ->
+                // Only restore the draft if the user is still in the same conversation.
+                _state.update {
+                    if (it.activeSessionId == startedIn ||
+                        startedIn == null
+                    ) {
+                        it.copy(input = text, error = e.userMessage())
+                    } else {
+                        it
+                    }
+                }
+            }) {
+                val sessionId = startedIn ?: createSession()
+                val first = _state.value.messages.none { it.role == ChatRole.Human }
+                val message = repository.sendMessage(sessionId, text, firstHumanMessage = first)
+                if (!isActive(sessionId)) return@runInConversation
+                _state.update { it.copy(messages = it.messages + message) }
+                // Same as the web UI: the server uses the first message as title.
+                if (first) updateSessionTitle(sessionId, text)
+                awaitAnswer(sessionId, repository.generate(sessionId))
             }
         }
 
-        fun send() {
-            val text = _state.value.input.trim()
-            if (text.isEmpty() || _state.value.generating) return
-            _state.update { it.copy(input = "", generating = true, error = null) }
-            viewModelScope.launch {
-                runCatching {
-                    val sessionId = _state.value.activeSessionId ?: createSession()
-                    val first = _state.value.messages.none { it.role == ChatRole.Human }
-                    val message = repository.sendMessage(sessionId, text, firstHumanMessage = first)
-                    _state.update { it.copy(messages = it.messages + message) }
-                    // Same as the web UI: the server uses the first message as title.
-                    if (first) updateSessionTitle(sessionId, text)
-                    sessionId to repository.generate(sessionId)
-                }.onSuccess { (sessionId, taskId) -> awaitAnswer(sessionId, taskId) }
-                    .onFailure { e -> _state.update { it.copy(generating = false, input = text, error = e.userMessage()) } }
-            }
+        /**
+         * Runs [block] as the conversation's job. [onError] handles failures; the
+         * generating flag is always cleared at the end if the job wasn't cancelled.
+         */
+        private fun runInConversation(
+            onError: (Exception) -> Unit,
+            block: suspend () -> Unit,
+        ) {
+            conversationJob?.cancel()
+            conversationJob =
+                viewModelScope.launch {
+                    try {
+                        block()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (
+                        @Suppress("TooGenericExceptionCaught") e: Exception,
+                    ) {
+                        onError(e)
+                    }
+                    _state.update { it.copy(generating = false) }
+                }
         }
 
         private suspend fun createSession(): Long {
             val session = repository.createSession()
-            _state.update { it.copy(activeSessionId = session.id, sessions = listOf(session) + it.sessions) }
+            _state.update { it.copy(activeSessionId = session.id, sessions = listOf(session) + it.sessions, userStartedNew = false) }
             return session.id
         }
 
-        private fun awaitAnswer(
+        /** Waits for an answer and applies it if [sessionId] is still shown. */
+        private suspend fun awaitAnswer(
             sessionId: Long,
             taskId: Long,
         ) {
-            generationJob?.cancel()
             _state.update { it.copy(generating = true) }
-            generationJob =
-                viewModelScope.launch {
-                    runCatching { repository.awaitAnswer(sessionId, taskId) }
-                        .onSuccess { answer ->
-                            if (_state.value.activeSessionId != sessionId) return@onSuccess
-                            _state.update {
-                                it.copy(
-                                    messages = it.messages.filterNot { m -> m.id == answer.message.id } + answer.message,
-                                    generating = false,
-                                    pendingActions = answer.pendingActions,
-                                )
-                            }
-                        }.onFailure { e ->
-                            if (e is kotlinx.coroutines.CancellationException) throw e
-                            _state.update { it.copy(generating = false, error = e.userMessage()) }
-                        }
-                }
+            val answer = repository.awaitAnswer(sessionId, taskId)
+            if (!isActive(sessionId)) return
+            _state.update {
+                it.copy(
+                    messages = it.messages.filterNot { m -> m.id == answer.message.id } + answer.message,
+                    generating = false,
+                    pendingActions = answer.pendingActions,
+                    lastAgencyConfirm = null,
+                )
+            }
         }
 
-        /** Regenerate the last assistant answer. */
+        /** Regenerate the last assistant answer. It is only removed once the server accepted the request. */
         fun regenerate(message: ChatMessage) {
             val sessionId = _state.value.activeSessionId ?: return
-            _state.update { it.copy(messages = it.messages.filterNot { m -> m.id == message.id }, error = null) }
-            viewModelScope.launch {
-                runCatching { repository.regenerate(sessionId, message.id) }
-                    .onSuccess { awaitAnswer(sessionId, it) }
-                    .onFailure { e -> _state.update { it.copy(error = e.userMessage()) } }
+            _state.update { it.copy(generating = true, error = null) }
+            runInConversation(onError = { e -> if (isActive(sessionId)) _state.update { it.copy(error = e.userMessage()) } }) {
+                val taskId = repository.regenerate(sessionId, message.id)
+                if (!isActive(sessionId)) return@runInConversation
+                _state.update { it.copy(messages = it.messages.filterNot { m -> m.id == message.id }) }
+                awaitAnswer(sessionId, taskId)
             }
         }
 
-        /** Retry generating an answer after a failure. */
+        /** Retry after a failure, repeating an agency answer if that is what failed. */
         fun retry() {
             val sessionId = _state.value.activeSessionId ?: return
-            _state.update { it.copy(error = null) }
-            viewModelScope.launch {
-                runCatching { repository.generate(sessionId) }
-                    .onSuccess { awaitAnswer(sessionId, it) }
-                    .onFailure { e -> _state.update { it.copy(error = e.userMessage()) } }
+            val confirm = _state.value.lastAgencyConfirm
+            _state.update { it.copy(error = null, generating = true) }
+            runInConversation(onError = { e -> if (isActive(sessionId)) _state.update { it.copy(error = e.userMessage()) } }) {
+                awaitAnswer(sessionId, repository.generate(sessionId, agencyConfirm = confirm))
             }
         }
 
-        /** Accept or reject the actions the agent wants to perform. */
+        /** Accept or reject the agent's actions; the card stays visible until the server accepted the answer. */
         fun answerPendingActions(accept: Boolean) {
             val sessionId = _state.value.activeSessionId ?: return
-            _state.update { it.copy(pendingActions = PendingAgencyActions(emptyList())) }
-            viewModelScope.launch {
-                runCatching { repository.generate(sessionId, agencyConfirm = accept) }
-                    .onSuccess { awaitAnswer(sessionId, it) }
-                    .onFailure { e -> _state.update { it.copy(error = e.userMessage()) } }
+            _state.update { it.copy(generating = true, error = null, lastAgencyConfirm = accept) }
+            runInConversation(onError = { e -> if (isActive(sessionId)) _state.update { it.copy(error = e.userMessage()) } }) {
+                val taskId = repository.generate(sessionId, agencyConfirm = accept)
+                if (!isActive(sessionId)) return@runInConversation
+                _state.update { it.copy(pendingActions = PendingAgencyActions(emptyList())) }
+                awaitAnswer(sessionId, taskId)
             }
         }
 
@@ -225,7 +283,7 @@ class ChatViewModel
                 runCatching { repository.deleteSession(session.id) }
                     .onSuccess {
                         _state.update { it.copy(sessions = it.sessions.filterNot { s -> s.id == session.id }) }
-                        if (_state.value.activeSessionId == session.id) newConversation()
+                        if (isActive(session.id)) newConversation()
                     }.onFailure { _toasts.tryEmit(it.userMessage()) }
             }
         }

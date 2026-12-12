@@ -27,4 +27,11 @@ class FakeVoiceRecorder : VoiceRecorder {
     }
 
     override fun stop(): File? = null
+
+    var cancelled = false
+
+    override fun cancel() {
+        cancelled = true
+        started = false
+    }
 }

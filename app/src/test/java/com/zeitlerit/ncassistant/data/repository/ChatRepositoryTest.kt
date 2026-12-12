@@ -147,6 +147,34 @@ class ChatRepositoryTest {
         }
 
     @Test
+    fun `awaitAnswer shows the user facing error message when the server sends one`() =
+        runBlocking {
+            server.enqueue(
+                "GET $chat/check_generation",
+                """{"error":"task_failed_or_canceled","task_status":4,"userFacingErrorMessage":"The model is overloaded"}""",
+                code = 400,
+            )
+            try {
+                repository.awaitAnswer(1, 1, intervalMillis = 1)
+                fail("expected ApiException")
+            } catch (e: ApiException) {
+                assertEquals("The model is overloaded", e.message)
+            }
+        }
+
+    @Test
+    fun `attachments use the server's file_id key`() =
+        runBlocking {
+            server.enqueue(
+                "GET $chat/check_generation",
+                """{"id":3,"session_id":1,"role":"assistant","content":"","timestamp":1,"ocp_task_id":1,"sources":"[]",
+                   "attachments":[{"type":"Audio","file_id":42,"remote_audio_id":"x"}],"sessionAgencyPendingActions":null}""",
+            )
+            val answer = repository.awaitAnswer(1, 1, intervalMillis = 1)
+            assertEquals(3L, answer.message.id)
+        }
+
+    @Test
     fun `generate passes the agency confirmation`() =
         runBlocking {
             server.always("GET $chat/generate", """{"taskId":42}""")

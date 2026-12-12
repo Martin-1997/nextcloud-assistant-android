@@ -40,13 +40,11 @@ fun LoginScreen(
     val context = LocalContext.current
     val uiState = viewModel.uiState
 
+    LaunchedEffect(viewModel) {
+        viewModel.openBrowser.collect { url -> CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url)) }
+    }
     LaunchedEffect(uiState) {
-        if (uiState is LoginUiState.WaitingForBrowserLogin) {
-            CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(uiState.browserLoginUrl))
-        }
-        if (uiState is LoginUiState.Success) {
-            onLoginSuccess()
-        }
+        if (uiState is LoginUiState.Success) onLoginSuccess()
     }
 
     Column(
@@ -79,7 +77,7 @@ fun LoginScreen(
                     LoadingIndicator(stringResource(R.string.login_waiting_for_browser))
                 is LoginUiState.Success ->
                     LoadingIndicator(stringResource(R.string.login_waiting_for_browser))
-                is LoginUiState.Error -> ErrorState(state.message, onRetry = viewModel::retry)
+                is LoginUiState.Error -> ErrorState(state.message.asString(), onRetry = viewModel::retry)
             }
         }
     }
