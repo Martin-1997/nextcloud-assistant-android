@@ -31,6 +31,12 @@ fun requiredSigningProperty(key: String): String =
         )
 
 android {
+    // Lists the app's languages for the system's per-app language picker (Android 13+),
+    // generated from the values-* folders; the default language is in res/resources.properties.
+    androidResources {
+        generateLocaleConfig = true
+    }
+
     namespace = "com.zeitlerit.ncassistant"
     // Compose 1.13 (BOM 2026.11.01) requires compiling against API 37.1
     compileSdk {

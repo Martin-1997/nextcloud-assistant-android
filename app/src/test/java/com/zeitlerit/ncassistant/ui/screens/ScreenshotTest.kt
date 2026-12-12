@@ -29,6 +29,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -58,10 +59,16 @@ class ScreenshotTest {
         compose.waitForIdle()
         val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
         val dir = File("build/screenshots").apply { mkdirs() }
-        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(dir, "$name${locale?.let { "-$it" }.orEmpty()}.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun enabled() = assumeTrue(System.getenv("SCREENSHOTS") == "true")
+    /** SCREENSHOT_LOCALE=ru (etc.) renders the screens in that language, to check translated layouts. */
+    private val locale: String? = System.getenv("SCREENSHOT_LOCALE")?.takeIf { it.isNotBlank() }
+
+    private fun enabled() {
+        assumeTrue(System.getenv("SCREENSHOTS") == "true")
+        locale?.let { RuntimeEnvironment.setQualifiers("+$it") }
+    }
 
     @Test
     fun chat() {

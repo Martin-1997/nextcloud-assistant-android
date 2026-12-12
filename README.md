@@ -89,6 +89,32 @@ SCREENSHOTS=true ./gradlew testDebugUnitTest --tests '*ScreenshotTest*'
 lint/detekt/Android lint, unit + Robolectric tests, live API tests against Nextcloud 33, 34 and 35 in Docker,
 and instrumented end-to-end tests on an emulator against each of those versions.
 
+## Translations
+
+The app is available in English, German, French, Spanish, Italian, Portuguese (Brazil), Dutch,
+Russian, Chinese (Simplified) and Polish. It follows the device language; on Android 13+ users
+can also pick the app's language in the system settings (the list is generated from the
+`values-*` folders).
+
+- Strings live in `app/src/main/res/values/strings.xml` (English source) and
+  `app/src/main/res/values-<lang>/strings.xml`. Keep the same names in every file.
+- Where a string already exists in Nextcloud (the Assistant web app or the Files app for
+  Android), reuse its translation so the wording matches the rest of Nextcloud.
+- Keep the placeholders (`%1$s`, `%1$d`, …) and give plurals every quantity the language
+  needs (Android lint reports missing or misleading ones).
+- Store texts are in `fastlane/metadata/android/<locale>/`. Changelogs are required for
+  `en-US` and `de-DE`; other languages fall back to English.
+
+**Adding or updating a language:** edit or create the `strings.xml`, then run
+`./gradlew lintDebug testDebugUnitTest --tests '*LocalizationTest*'`. The test fails if a
+language misses a string or a placeholder doesn't format. Add the new language to
+`LANGUAGES` in `LocalizationTest`. To check layouts, render the screens in that language:
+`SCREENSHOTS=true SCREENSHOT_LOCALE=ru ./gradlew testDebugUnitTest --tests '*ScreenshotTest*'`
+(images in `app/build/screenshots/`).
+
+A translation platform (Transifex or Weblate, like the Nextcloud Files app) is planned, so
+translators won't need to open pull requests.
+
 ## Versioning & releases
 
 [Semantic Versioning](https://semver.org). `versionCode = MAJOR*10000 + MINOR*100 + PATCH`.
