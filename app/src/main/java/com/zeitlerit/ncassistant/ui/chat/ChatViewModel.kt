@@ -3,10 +3,12 @@ package com.zeitlerit.ncassistant.ui.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zeitlerit.ncassistant.data.api.userMessage
+import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.data.repository.ChatRepository
 import com.zeitlerit.ncassistant.domain.ChatMessage
 import com.zeitlerit.ncassistant.domain.ChatRole
 import com.zeitlerit.ncassistant.domain.ChatSession
+import com.zeitlerit.ncassistant.domain.Feature
 import com.zeitlerit.ncassistant.domain.PendingAgencyActions
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -38,7 +40,19 @@ data class ChatUiState(
     val userStartedNew: Boolean = false,
     /** The Context Agent is installed: offer example requests it can carry out. */
     val agencyAvailable: Boolean = false,
+    /** Server-dependent features available for this server / Assistant pair. */
+    val features: Set<Feature> = emptySet(),
+    /** Task generating the current answer (for cancelling). */
+    val generationTaskId: Long? = null,
+    /** Partial answer while it is generated (Assistant 4.0+ streaming). */
+    val partialAnswer: String? = null,
+    /** Position in the processing queue while the answer waits to start (NC 35+). */
+    val queuePosition: Int? = null,
+    /** Conversations selected for bulk deletion (Assistant 4.1+). */
+    val selectedSessionIds: Set<Long> = emptySet(),
 ) {
+    fun has(feature: Feature) = feature in features
+
     val activeSession: ChatSession? get() = sessions.firstOrNull { it.id == activeSessionId }
 
     /** Nothing is open and the user hasn't started anything, so a session may be auto-opened. */
@@ -58,6 +72,7 @@ class ChatViewModel
     @Inject
     constructor(
         private val repository: ChatRepository,
+        private val capabilities: CapabilitiesRepository,
     ) : ViewModel() {
         private val _state = MutableStateFlow(ChatUiState())
         val state: StateFlow<ChatUiState> = _state.asStateFlow()
@@ -68,6 +83,9 @@ class ChatViewModel
         private var conversationJob: Job? = null
 
         init {
+            viewModelScope.launch {
+                capabilities.serverInfo.collect { info -> _state.update { it.copy(features = info?.enabledFeatures.orEmpty()) } }
+            }
             loadSessions(selectFirst = true)
             viewModelScope.launch {
                 runCatching { repository.agencyAvailable() }.onSuccess { available ->
@@ -107,6 +125,9 @@ class ChatViewModel
                     error = null,
                     lastAgencyConfirm = null,
                     input = "",
+                    generationTaskId = null,
+                    partialAnswer = null,
+                    queuePosition = null,
                 )
             }
         }
@@ -194,7 +215,7 @@ class ChatViewModel
                     ) {
                         onError(e)
                     }
-                    _state.update { it.copy(generating = false) }
+                    _state.update { it.copy(generating = false, generationTaskId = null, partialAnswer = null, queuePosition = null) }
                 }
         }
 
@@ -209,8 +230,23 @@ class ChatViewModel
             sessionId: Long,
             taskId: Long,
         ) {
-            _state.update { it.copy(generating = true) }
-            val answer = repository.awaitAnswer(sessionId, taskId)
+            _state.update { it.copy(generating = true, generationTaskId = taskId, partialAnswer = null, queuePosition = null) }
+            val s = _state.value
+            val answer =
+                repository.awaitAnswer(
+                    sessionId,
+                    taskId,
+                    withQueuePosition = s.has(Feature.TaskQueuePosition),
+                ) { progress ->
+                    if (isActive(sessionId)) {
+                        _state.update {
+                            it.copy(
+                                partialAnswer = progress.partialText.takeIf { _ -> it.has(Feature.ChatStreaming) },
+                                queuePosition = progress.queuePosition,
+                            )
+                        }
+                    }
+                }
             if (!isActive(sessionId)) return
             _state.update {
                 it.copy(
@@ -218,7 +254,59 @@ class ChatViewModel
                     generating = false,
                     pendingActions = answer.pendingActions,
                     lastAgencyConfirm = null,
+                    generationTaskId = null,
+                    partialAnswer = null,
+                    queuePosition = null,
                 )
+            }
+            if (_state.value.has(Feature.ChatAutoTitles)) refreshAutoTitle(sessionId)
+        }
+
+        /** Assistant 4.2+ titles new conversations itself: pick the title up once it is generated. */
+        private suspend fun refreshAutoTitle(sessionId: Long) {
+            runCatching {
+                val state = repository.sessionState(sessionId)
+                val title = state.titleTaskId?.let { repository.awaitTitle(sessionId, it) } ?: state.title
+                if (title != null) updateSessionTitle(sessionId, title)
+            }
+        }
+
+        /** Stop generating the current answer (Assistant 4.1+). */
+        fun cancelGeneration() {
+            val s = _state.value
+            val taskId = s.generationTaskId ?: return
+            if (!s.has(Feature.ChatCancelGeneration)) return
+            conversationJob?.cancel()
+            _state.update { it.copy(generating = false, generationTaskId = null, partialAnswer = null, queuePosition = null) }
+            viewModelScope.launch {
+                runCatching { repository.cancelGeneration(taskId) }.onFailure { _toasts.tryEmit(it.userMessage()) }
+            }
+        }
+
+        // ---- Bulk deletion (Assistant 4.1+) ----------------------------------
+
+        fun toggleSessionSelection(session: ChatSession) {
+            if (!_state.value.has(Feature.ChatBulkDelete)) return
+            _state.update {
+                val ids = it.selectedSessionIds
+                it.copy(selectedSessionIds = if (session.id in ids) ids - session.id else ids + session.id)
+            }
+        }
+
+        fun clearSessionSelection() {
+            _state.update { it.copy(selectedSessionIds = emptySet()) }
+        }
+
+        fun deleteSelectedSessions() {
+            val ids = _state.value.selectedSessionIds.toList()
+            if (ids.isEmpty()) return
+            viewModelScope.launch {
+                runCatching { repository.deleteSessions(ids) }
+                    .onSuccess {
+                        val activeDeleted = _state.value.activeSessionId in ids
+                        _state.update { s -> s.copy(sessions = s.sessions.filterNot { it.id in ids }, selectedSessionIds = emptySet()) }
+                        if (activeDeleted) newConversation()
+                    }.onFailure { _toasts.tryEmit(it.userMessage()) }
             }
         }
 
@@ -290,6 +378,7 @@ class ChatViewModel
             session: ChatSession,
             remembered: Boolean,
         ) {
+            if (!_state.value.has(Feature.ChatMemories)) return
             updateSession(session.id) { it.copy(isRemembered = remembered) }
             viewModelScope.launch {
                 runCatching { repository.setRemembered(session.id, remembered) }

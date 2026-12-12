@@ -49,7 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zeitlerit.ncassistant.R
-import com.zeitlerit.ncassistant.data.repository.MIN_NEXTCLOUD_VERSION
+import com.zeitlerit.ncassistant.domain.ServerInfo
+import com.zeitlerit.ncassistant.domain.SupportWindow
 import com.zeitlerit.ncassistant.domain.TaskType
 import com.zeitlerit.ncassistant.ui.chat.ChatScreen
 import com.zeitlerit.ncassistant.ui.common.icon
@@ -145,9 +146,9 @@ fun MainScreen(
     ) {
         val selected = state.selectedType
         val openDrawer: () -> Unit = { scope.launch { drawerState.open() } }
-        val serverVersion by viewModel.serverMajorVersion.collectAsState()
+        val serverInfo by viewModel.serverInfo.collectAsState()
         Column(Modifier.fillMaxSize()) {
-            serverVersion?.takeIf { it < MIN_NEXTCLOUD_VERSION }?.let { UnsupportedServerBanner(it) }
+            serverInfo?.let { ServerWarningBanner(it) }
             Box(Modifier.weight(1f)) {
                 MainContent(selected, state, viewModel, openDrawer)
             }
@@ -155,11 +156,27 @@ fun MainScreen(
     }
 }
 
+/**
+ * Warns about servers below the maintained window (same window as the README)
+ * and about a missing or disabled Assistant app. Nothing is shown otherwise.
+ */
 @Composable
-private fun UnsupportedServerBanner(version: Int) {
+private fun ServerWarningBanner(info: ServerInfo) {
+    val text =
+        when {
+            !info.isServerSupported ->
+                stringResource(
+                    R.string.unsupported_server,
+                    info.serverMajor ?: 0,
+                    SupportWindow.OLDEST_MAJOR,
+                    SupportWindow.NEWEST_MAJOR,
+                )
+            !info.isAssistantUsable -> stringResource(R.string.assistant_unavailable)
+            else -> return
+        }
     Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
         Text(
-            stringResource(R.string.unsupported_server, version, MIN_NEXTCLOUD_VERSION),
+            text,
             color = MaterialTheme.colorScheme.onErrorContainer,
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("unsupported-server"),

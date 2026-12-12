@@ -3,19 +3,24 @@ package com.zeitlerit.ncassistant.data.repository
 import com.zeitlerit.ncassistant.data.api.ApiException
 import com.zeitlerit.ncassistant.data.api.AssistantApi
 import com.zeitlerit.ncassistant.data.api.dto.ChatAttachmentDto
+import com.zeitlerit.ncassistant.data.api.dto.DeleteSessionsRequest
+import com.zeitlerit.ncassistant.data.api.dto.GenerationProgressDto
 import com.zeitlerit.ncassistant.data.api.dto.NewMessageRequest
 import com.zeitlerit.ncassistant.data.api.dto.NewSessionRequest
 import com.zeitlerit.ncassistant.data.api.dto.SessionCheckDto
 import com.zeitlerit.ncassistant.data.api.dto.UpdateSessionRequest
 import com.zeitlerit.ncassistant.data.api.extractServerError
 import com.zeitlerit.ncassistant.data.api.requireSuccess
+import com.zeitlerit.ncassistant.di.AppJson
 import com.zeitlerit.ncassistant.domain.ChatAttachment
 import com.zeitlerit.ncassistant.domain.ChatMessage
 import com.zeitlerit.ncassistant.domain.ChatRole
 import com.zeitlerit.ncassistant.domain.ChatSession
 import com.zeitlerit.ncassistant.domain.PendingAgencyActions
+import com.zeitlerit.ncassistant.domain.textOrNull
 import com.zeitlerit.ncassistant.domain.toDomain
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,6 +28,12 @@ import javax.inject.Singleton
 data class GeneratedAnswer(
     val message: ChatMessage,
     val pendingActions: PendingAgencyActions,
+)
+
+/** While an answer is being generated: the partial text (streaming) and the queue position. */
+data class GenerationProgress(
+    val partialText: String? = null,
+    val queuePosition: Int? = null,
 )
 
 /** State of a session as reported by the server (running tasks, pending agent actions). */
@@ -63,6 +74,32 @@ class ChatRepository
             remembered: Boolean,
         ) {
             api.updateChatSession(sessionId, UpdateSessionRequest(isRemembered = remembered)).requireSuccess()
+        }
+
+        /** Stops generating an answer (Assistant 4.1+ offers this in the web UI). */
+        suspend fun cancelGeneration(taskId: Long) {
+            api.cancelTask(taskId).requireSuccess()
+        }
+
+        /** Deletes several conversations in one request (Assistant 4.1+). */
+        suspend fun deleteSessions(sessionIds: List<Long>) {
+            api.deleteChatSessions(DeleteSessionsRequest(sessionIds)).requireSuccess()
+        }
+
+        private suspend fun progressOf(
+            taskId: Long,
+            raw: String?,
+            withQueuePosition: Boolean,
+        ): GenerationProgress {
+            val dto = raw?.let { runCatching { AppJson.decodeFromString<GenerationProgressDto>(it) }.getOrNull() }
+            val partial = (dto?.taskOutput as? JsonObject)?.get("output")?.textOrNull()?.takeIf { it.isNotBlank() }
+            val position =
+                if (withQueuePosition && dto?.taskStatus == TASK_STATUS_SCHEDULED) {
+                    runCatching { api.taskQueuePosition(taskId).ocs.data }.getOrNull()
+                } else {
+                    null
+                }
+            return GenerationProgress(partial, position)
         }
 
         /** Whether the Context Agent can act on the user's behalf (enables tool suggestions). */
@@ -126,11 +163,17 @@ class ChatRepository
             messageId: Long,
         ): Long = api.regenerateChatResponse(sessionId, messageId).taskId
 
-        /** Polls until the answer for [taskId] is stored, failing on task failure. */
+        /**
+         * Polls until the answer for [taskId] is stored, failing on task failure.
+         * [onProgress] receives the partial output while the task runs and, if
+         * [withQueuePosition] (NC 35+), the queue position while it waits.
+         */
         suspend fun awaitAnswer(
             sessionId: Long,
             taskId: Long,
             intervalMillis: Long = POLL_INTERVAL_MS,
+            withQueuePosition: Boolean = false,
+            onProgress: (GenerationProgress) -> Unit = {},
         ): GeneratedAnswer {
             while (true) {
                 val response = api.checkChatGeneration(taskId, sessionId)
@@ -138,7 +181,9 @@ class ChatRepository
                 if (response.isSuccessful && body != null) {
                     return GeneratedAnswer(body.toDomain(), PendingAgencyActions.from(body.sessionAgencyPendingActions))
                 }
-                if (response.code() != HTTP_EXPECTATION_FAILED) {
+                if (response.code() == HTTP_EXPECTATION_FAILED) {
+                    onProgress(progressOf(taskId, response.errorBody()?.string(), withQueuePosition))
+                } else {
                     val raw = response.errorBody()?.string()
                     val message = raw?.let(::userFacingError) ?: errorText(raw?.let(::extractServerError))
                     throw ApiException(message, response.code())
@@ -192,6 +237,7 @@ class ChatRepository
 
         companion object {
             const val AGENCY_TASK_TYPE = "core:contextagent:interaction"
+            const val TASK_STATUS_SCHEDULED = 1
             const val PAGE_SIZE = 50
             const val POLL_INTERVAL_MS = 2_000L
             private const val HTTP_EXPECTATION_FAILED = 417

@@ -14,8 +14,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.zeitlerit.ncassistant.TestServer
 import com.zeitlerit.ncassistant.TestServer.Companion.ocs
+import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.data.repository.ChatRepository
 import com.zeitlerit.ncassistant.data.repository.TaskRepository
+import com.zeitlerit.ncassistant.domain.AppVersion
+import com.zeitlerit.ncassistant.domain.ServerInfo
 import com.zeitlerit.ncassistant.fakes.FakeLocalFiles
 import com.zeitlerit.ncassistant.fakes.FakeVoiceRecorder
 import com.zeitlerit.ncassistant.ui.chat.ChatScreen
@@ -39,6 +42,10 @@ class ScreensTest {
     val compose = createComposeRule()
 
     private val server = TestServer()
+
+    // Newest maintained pair: every feature on.
+
+    private val capabilities by lazy { CapabilitiesRepository(server.api).apply { update(ServerInfo(35, AppVersion(4, 2, 0))) } }
 
     @After
     fun tearDown() = server.close()
@@ -65,7 +72,7 @@ class ScreensTest {
                 """{"task":{"id":7,"type":"core:text2text","status":"STATUS_SUCCESSFUL","appId":"assistant","input":{"input":"Hi"},"output":{"output":"Generated answer"}}}""",
             ),
         )
-        val vm = TaskViewModel(TaskRepository(server.api), FakeLocalFiles(), FakeVoiceRecorder())
+        val vm = TaskViewModel(TaskRepository(server.api), FakeLocalFiles(), FakeVoiceRecorder(), capabilities)
 
         compose.setContent {
             AssistantTheme {
@@ -86,7 +93,7 @@ class ScreensTest {
     fun taskScreenShowsEnumOptionsOfTranslate() {
         val type = types.first { it.id == "core:text2text:translate" }
         server.always("GET /ocs/v2.php/apps/assistant/api/v1/tasks", ocs("""{"tasks":[]}"""))
-        val vm = TaskViewModel(TaskRepository(server.api), FakeLocalFiles(), FakeVoiceRecorder())
+        val vm = TaskViewModel(TaskRepository(server.api), FakeLocalFiles(), FakeVoiceRecorder(), capabilities)
 
         compose.setContent {
             AssistantTheme {
@@ -115,7 +122,7 @@ class ScreensTest {
             "GET $chat/check_generation",
             """{"id":11,"session_id":5,"role":"assistant","content":"Hi there!","timestamp":1700000002,"ocp_task_id":77,"sources":"[]","attachments":[]}""",
         )
-        val vm = ChatViewModel(ChatRepository(server.api) { 1_700_000_000 })
+        val vm = ChatViewModel(ChatRepository(server.api) { 1_700_000_000 }, capabilities)
 
         compose.setContent { AssistantTheme { ChatScreen(onOpenDrawer = {}, viewModel = vm) } }
 
@@ -124,6 +131,41 @@ class ScreensTest {
         compose.onNodeWithTag("chat-send").performClick()
         compose.waitUntilExactlyOneExists(hasText("Hi there!"), TIMEOUT)
         compose.onNodeWithTag("message-human").assertExists()
+    }
+
+    private fun startGeneratingChat(info: ServerInfo) {
+        val chat = "/ocs/v2.php/apps/assistant/chat"
+        server.always("GET $chat/sessions", "[]")
+        server.enqueue("POST $chat/sessions", """{"session":{"id":5,"user_id":"u","title":null,"timestamp":1700000000}}""")
+        server.enqueue(
+            "PUT $chat/new_message",
+            """{"id":10,"session_id":5,"role":"human","content":"Hello","timestamp":1700000001,"ocp_task_id":0,"sources":"[]","attachments":[]}""",
+        )
+        server.enqueue("GET $chat/generate", """{"taskId":77}""")
+        server.always("GET $chat/check_generation", """{"task_status":2,"slow_pickup":false,"task_output":{"output":"Hel"}}""", code = 417)
+        val caps = CapabilitiesRepository(server.api).apply { update(info) }
+        val vm = ChatViewModel(ChatRepository(server.api) { 1_700_000_000 }, caps)
+        compose.setContent { AssistantTheme { ChatScreen(onOpenDrawer = {}, viewModel = vm) } }
+        compose.waitUntilExactlyOneExists(hasText("Ask the assistant anything."), TIMEOUT)
+        compose.onNodeWithTag("chat-input").performTextInput("Hello")
+        compose.onNodeWithTag("chat-send").performClick()
+        compose.waitUntilExactlyOneExists(hasTestTag("chat-typing"), TIMEOUT)
+    }
+
+    @Test
+    fun chatStreamsAndCanBeStoppedOnAssistant42() {
+        startGeneratingChat(ServerInfo(35, AppVersion(4, 2, 0)))
+        compose.waitUntilExactlyOneExists(hasTestTag("chat-partial"), TIMEOUT)
+        compose.onNodeWithTag("chat-stop").assertExists()
+    }
+
+    @Test
+    fun chatHasNoStopOnAssistant35() {
+        // Ignoring partial output on 3.x is covered by ChatViewModelTest.
+        startGeneratingChat(ServerInfo(33, AppVersion(3, 5, 2)))
+        compose.onNodeWithTag("chat-status").assertExists()
+        compose.onNodeWithTag("chat-stop").assertDoesNotExist()
+        compose.onNodeWithTag("chat-send").assertExists()
     }
 
     private companion object {

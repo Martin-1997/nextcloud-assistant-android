@@ -13,7 +13,7 @@ import com.zeitlerit.ncassistant.data.auth.LoginFlowResult
 import com.zeitlerit.ncassistant.data.auth.LoginFlowSession
 import com.zeitlerit.ncassistant.data.auth.SsoEvent
 import com.zeitlerit.ncassistant.data.auth.SsoLoginManager
-import com.zeitlerit.ncassistant.data.repository.ThemeRepository
+import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.ui.common.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -43,7 +43,7 @@ class LoginViewModel
     @Inject
     constructor(
         private val authRepository: AuthRepository,
-        private val themeRepository: ThemeRepository,
+        private val capabilitiesRepository: CapabilitiesRepository,
         private val ssoManager: SsoLoginManager,
         private val savedState: SavedStateHandle,
     ) : ViewModel() {
@@ -71,7 +71,7 @@ class LoginViewModel
                         is SsoEvent.AccountPicked -> {
                             loginJob?.cancel()
                             authRepository.completeSsoLogin(event.credentials)
-                            themeRepository.refresh()
+                            capabilitiesRepository.refresh()
                             uiState = LoginUiState.Success
                         }
                         is SsoEvent.Error -> uiState = LoginUiState.Error(UiText.Raw(event.message))
@@ -133,7 +133,7 @@ class LoginViewModel
             uiState =
                 when (result) {
                     is LoginFlowResult.Success -> {
-                        themeRepository.refresh()
+                        capabilitiesRepository.refresh()
                         LoginUiState.Success
                     }
                     is LoginFlowResult.TimedOut -> LoginUiState.Error(UiText.Res(R.string.login_error_timeout))

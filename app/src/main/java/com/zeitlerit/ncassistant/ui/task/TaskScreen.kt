@@ -244,6 +244,7 @@ fun TaskScreen(
                         type,
                         state.notifyRequested,
                         state.pollError,
+                        state.queuePosition,
                         viewModel::cancelCurrent,
                         viewModel::toggleNotify,
                         viewModel::retryPolling,
@@ -274,6 +275,7 @@ private fun ResultCard(
     type: TaskType,
     notifyRequested: Boolean,
     pollError: String?,
+    queuePosition: Int?,
     onCancel: () -> Unit,
     onNotify: () -> Unit,
     onRetryPolling: () -> Unit,
@@ -299,7 +301,10 @@ private fun ResultCard(
                     )
                 TaskStatus.Cancelled -> Text(stringResource(R.string.task_cancelled))
                 else -> {
-                    Text(stringResource(statusLabel(task.status)))
+                    Text(
+                        queuePosition?.let { stringResource(R.string.queue_position, it + 1) } ?: stringResource(statusLabel(task.status)),
+                        modifier = Modifier.testTag("task-status"),
+                    )
                     val progress = task.progress
                     if (progress != null && progress > 0) {
                         LinearProgressIndicator(progress = { progress.toFloat() }, modifier = Modifier.fillMaxWidth())
