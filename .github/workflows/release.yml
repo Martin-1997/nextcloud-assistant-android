@@ -6,8 +6,14 @@ name: Release
 # picked up automatically). The Play Store upload job only runs once the
 # PLAY_PUBLISHING_ENABLED repo variable is set.
 #
-# Required secrets: RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD,
+# Signing secrets: RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD,
 # RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD (see keystore.properties.example).
+# Without them the APK is signed with a throwaway key generated for this run
+# and the release is marked as a pre-release (installable for testing, but
+# it can't be updated in place by later releases).
+#
+# Release notes = the fastlane changelog for the versionCode + the merged
+# changes since the previous tag, grouped by .github/release.yml.
 on:
   push:
     tags:
@@ -23,6 +29,7 @@ jobs:
       contents: write
     outputs:
       version-name: ${{ steps.version.outputs.name }}
+      official: ${{ steps.signing.outputs.official }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -53,37 +60,33 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
 
-      - name: Check signing secrets
-        env:
-          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: |
-          missing=0
-          for name in RELEASE_KEYSTORE_BASE64 RELEASE_KEYSTORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
-            if [ -z "${!name}" ]; then echo "::error::Repository secret $name is not set (see keystore.properties.example)"; missing=1; fi
-          done
-          exit $missing
-
-      - name: Decode release keystore
-        env:
-          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-        run: echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > release.keystore
-
       # Mirrors keystore.properties.example's shape — see app/build.gradle.kts's
       # requiredSigningProperty() for what happens if any of these are blank.
-      - name: Write keystore.properties
+      - name: Prepare signing key
+        id: signing
         env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$RELEASE_KEYSTORE_PASSWORD" ] && [ -n "$RELEASE_KEY_ALIAS" ] && [ -n "$RELEASE_KEY_PASSWORD" ]; then
+            echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > release.keystore
+            store_pw=$RELEASE_KEYSTORE_PASSWORD; alias=$RELEASE_KEY_ALIAS; key_pw=$RELEASE_KEY_PASSWORD
+            echo "official=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Release signing secrets are not set: signing with a throwaway key and publishing a pre-release."
+            store_pw=$(openssl rand -hex 16); alias=throwaway; key_pw=$store_pw
+            keytool -genkeypair -keystore release.keystore -storetype PKCS12 -alias "$alias" \
+              -keyalg RSA -keysize 4096 -validity 10000 -storepass "$store_pw" -keypass "$key_pw" \
+              -dname "CN=NC Assistant test build"
+            echo "official=false" >> "$GITHUB_OUTPUT"
+          fi
           cat > keystore.properties <<EOF
           storeFile=${{ github.workspace }}/release.keystore
-          storePassword=$RELEASE_KEYSTORE_PASSWORD
-          keyAlias=$RELEASE_KEY_ALIAS
-          keyPassword=$RELEASE_KEY_PASSWORD
+          storePassword=$store_pw
+          keyAlias=$alias
+          keyPassword=$key_pw
           EOF
 
       - name: Assemble signed release APK and bundle
@@ -112,15 +115,32 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
 
+      - name: Write release notes
+        run: |
+          {
+            echo "## What's new"
+            echo
+            cat "fastlane/metadata/android/en-US/changelogs/${{ steps.version.outputs.code }}.txt"
+            echo
+            if [ "${{ steps.signing.outputs.official }}" != "true" ]; then
+              echo "> [!WARNING]"
+              echo "> Test build signed with a temporary key: later versions can't be installed over it."
+              echo
+            fi
+            echo "**Install:** download \`NC-Assistant-${{ steps.version.outputs.name }}-release.apk\` below. Requires Nextcloud 32+ with the Assistant app."
+            echo
+          } > release-notes.md
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          name: ${{ steps.version.outputs.name }} (${{ github.ref_name }})
+          name: ${{ steps.version.outputs.name }}
           files: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
-          body_path: fastlane/metadata/android/en-US/changelogs/${{ steps.version.outputs.code }}.txt
+          body_path: release-notes.md
           generate_release_notes: true
+          prerelease: ${{ steps.signing.outputs.official != 'true' || contains(github.ref_name, '-') }}
 
   publish-play-store:
     needs: build-signed-release
@@ -128,7 +148,7 @@ jobs:
     # Only runs once PLAY_SERVICE_ACCOUNT_JSON is actually configured (repo
     # secret) — until then this job is skipped rather than failing the
     # whole release, so GitHub Releases + F-Droid still ship on their own.
-    if: ${{ vars.PLAY_PUBLISHING_ENABLED == 'true' }}
+    if: ${{ vars.PLAY_PUBLISHING_ENABLED == 'true' && needs.build-signed-release.outputs.official == 'true' }}
     steps:
       - uses: actions/checkout@v7
 
