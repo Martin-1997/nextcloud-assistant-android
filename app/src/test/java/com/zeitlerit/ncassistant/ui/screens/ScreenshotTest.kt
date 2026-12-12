@@ -60,16 +60,16 @@ class ScreenshotTest {
     fun chat() {
         enabled()
         val chat = "/ocs/v2.php/apps/assistant/chat"
-        server.always("GET $chat/sessions", """[{"id":5,"title":"Trip to Lisbon","timestamp":1700000000}]""")
+        server.always("GET $chat/sessions", """[{"id":5,"title":"Trip to Lisbon","timestamp":1700000000,"is_remembered":true}]""")
         server.always(
             "GET $chat/messages",
             """[{"id":10,"session_id":5,"role":"human","content":"Plan a 3 day trip to Lisbon","timestamp":1,"attachments":[]},
-               {"id":11,"session_id":5,"role":"assistant","content":"Day 1: Alfama and the castle. Day 2: Belém and the LX Factory. Day 3: a day trip to Sintra.","timestamp":2,"attachments":[]}]""",
+               {"id":11,"session_id":5,"role":"assistant","content":"Here is a plan:\n\n1. **Day 1:** Alfama and the castle\n2. **Day 2:** Belém and the *LX Factory*\n3. **Day 3:** a day trip to Sintra\n\nTake tram `28` early to avoid the queues.","timestamp":2,"attachments":[]}]""",
         )
         server.always("GET $chat/check_session", """{"messageTaskId":null,"titleTaskId":null,"sessionTitle":"Trip to Lisbon"}""")
         val vm = ChatViewModel(ChatRepository(server.api) { 1_700_000_000 })
         compose.setContent { AssistantTheme { ChatScreen(onOpenDrawer = {}, viewModel = vm) } }
-        compose.waitUntilExactlyOneExists(hasText("Day 1", substring = true), 10_000)
+        compose.waitUntilExactlyOneExists(hasText("Alfama", substring = true), 10_000)
         save("chat")
     }
 

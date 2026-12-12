@@ -40,7 +40,6 @@
     <string name="new_conversation">Neue Unterhaltung</string>
     <string name="no_conversations">Noch keine Unterhaltungen.</string>
     <string name="no_task_types">Keine KI-Funktionen verfügbar. Bitte deine Administration, die Assistant-App und einen KI-Anbieter zu installieren.</string>
-    <string name="notify_requested">Du wirst benachrichtigt</string>
     <string name="notify_when_ready">Benachrichtigen</string>
     <string name="open">Öffnen</string>
     <string name="open_menu">Menü öffnen</string>
@@ -81,4 +80,12 @@
     <string name="saved_to_nextcloud">In deiner Nextcloud gespeichert</string>
     <string name="task_poll_failed">Status der Aufgabe unbekannt: %1$s</string>
     <string name="retry">Erneut versuchen</string>
+    <string name="notify_cancel">Nicht benachrichtigen</string>
+    <string name="remember_conversation">Merken</string>
+    <string name="remembered">Gemerkt</string>
+    <string name="agency_suggestion_weather">Wie ist das Wetter heute?</string>
+    <string name="agency_suggestion_share">Kannst du einen Freigabelink für mich erstellen?</string>
+    <string name="agency_suggestion_actions">Welche Aktionen kannst du für mich ausführen?</string>
+    <string name="provided_by">Bereitgestellt von %1$s</string>
+    <string name="unsupported_server">Auf diesem Server läuft Nextcloud %1$d. Die App benötigt Nextcloud %2$d oder neuer, daher funktionieren einige Funktionen eventuell nicht.</string>
 </resources>

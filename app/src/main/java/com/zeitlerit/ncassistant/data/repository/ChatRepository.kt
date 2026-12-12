@@ -4,6 +4,7 @@ import com.zeitlerit.ncassistant.data.api.ApiException
 import com.zeitlerit.ncassistant.data.api.AssistantApi
 import com.zeitlerit.ncassistant.data.api.dto.ChatAttachmentDto
 import com.zeitlerit.ncassistant.data.api.dto.NewMessageRequest
+import com.zeitlerit.ncassistant.data.api.dto.NewSessionRequest
 import com.zeitlerit.ncassistant.data.api.dto.SessionCheckDto
 import com.zeitlerit.ncassistant.data.api.dto.UpdateSessionRequest
 import com.zeitlerit.ncassistant.data.api.extractServerError
@@ -46,14 +47,30 @@ class ChatRepository
     ) {
         suspend fun sessions(): List<ChatSession> = api.chatSessions().map { it.toDomain() }.sortedByDescending { it.timestamp ?: 0 }
 
-        suspend fun createSession(title: String? = null): ChatSession = api.newChatSession(clock.nowSeconds(), title).session.toDomain()
+        suspend fun createSession(title: String? = null): ChatSession =
+            api.newChatSession(NewSessionRequest(clock.nowSeconds(), title)).session.toDomain()
 
         suspend fun renameSession(
             sessionId: Long,
             title: String,
         ) {
-            api.updateChatSession(UpdateSessionRequest(sessionId, title)).requireSuccess()
+            api.updateChatSession(sessionId, UpdateSessionRequest(title = title)).requireSuccess()
         }
+
+        /** Memories: include (or stop including) this session's insights in all future conversations. */
+        suspend fun setRemembered(
+            sessionId: Long,
+            remembered: Boolean,
+        ) {
+            api.updateChatSession(sessionId, UpdateSessionRequest(isRemembered = remembered)).requireSuccess()
+        }
+
+        /** Whether the Context Agent can act on the user's behalf (enables tool suggestions). */
+        suspend fun agencyAvailable(): Boolean =
+            AGENCY_TASK_TYPE in
+                api
+                    .coreTaskTypes()
+                    .ocs.data.types
 
         suspend fun deleteSession(sessionId: Long) {
             api.deleteChatSession(sessionId).requireSuccess()
@@ -174,6 +191,7 @@ class ChatRepository
             )
 
         companion object {
+            const val AGENCY_TASK_TYPE = "core:contextagent:interaction"
             const val PAGE_SIZE = 50
             const val POLL_INTERVAL_MS = 2_000L
             private const val HTTP_EXPECTATION_FAILED = 417

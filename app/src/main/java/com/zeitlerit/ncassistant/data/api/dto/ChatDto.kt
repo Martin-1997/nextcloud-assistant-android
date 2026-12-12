@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
 /* The assistant's chat endpoints are OCS routes that return plain JSON
- * (no OCS envelope). Shapes verified against assistant 2.14 on NC 32. */
+ * (no OCS envelope). Shapes verified against assistant 3.5 on NC 33. */
 
 @Serializable
 data class ChatSessionDto(
@@ -15,6 +15,9 @@ data class ChatSessionDto(
     val timestamp: Long? = null,
     @SerialName("agency_conversation_token") val agencyConversationToken: String? = null,
     @SerialName("agency_pending_actions") val agencyPendingActions: String? = null,
+    /** Memories (assistant 3.1+): a remembered session's summary is used in every new conversation. */
+    val summary: String? = null,
+    @SerialName("is_remembered") val isRemembered: Boolean = false,
 )
 
 @Serializable
@@ -52,9 +55,16 @@ data class NewMessageRequest(
 )
 
 @Serializable
+data class NewSessionRequest(
+    val timestamp: Long,
+    val title: String? = null,
+)
+
+/** PUT /chat/sessions/{id}: only the non-null fields are changed. */
+@Serializable
 data class UpdateSessionRequest(
-    val sessionId: Long,
-    val title: String,
+    val title: String? = null,
+    @SerialName("is_remembered") val isRemembered: Boolean? = null,
 )
 
 @Serializable

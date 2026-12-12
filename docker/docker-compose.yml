@@ -1,11 +1,11 @@
-# Local Nextcloud 32 test instance with the Assistant app and the (patched)
+# Local Nextcloud 33 test instance with the Assistant app and the (patched)
 # "testing" app, which provides fake TaskProcessing providers (no real LLM needed).
 #
 #   docker compose up -d        # http://localhost:18081  (admin/admin, testuser/Assistant-Test-2026!)
 #   Android emulator: http://10.0.2.2:18081
 services:
   nextcloud:
-    image: nextcloud:32-apache
+    image: nextcloud:33-apache
     container_name: ncassistant-test
     ports:
       - "${NC_PORT:-18081}:80"
@@ -26,7 +26,7 @@ services:
 
   # Processes scheduled TaskProcessing tasks immediately (instead of waiting for cron)
   worker:
-    image: nextcloud:32-apache
+    image: nextcloud:33-apache
     container_name: ncassistant-worker
     user: www-data
     depends_on:

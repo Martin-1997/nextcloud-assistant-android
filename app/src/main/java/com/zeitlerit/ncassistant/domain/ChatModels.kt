@@ -10,6 +10,10 @@ data class ChatSession(
     val id: Long,
     val title: String?,
     val timestamp: Long?,
+    /** "Remember this": the session's summary is taken into account in every new conversation. */
+    val isRemembered: Boolean = false,
+    /** What the assistant remembers from this session (generated in the background). */
+    val summary: String? = null,
 )
 
 enum class ChatRole {
@@ -72,7 +76,8 @@ data class PendingAgencyActions(
     }
 }
 
-fun ChatSessionDto.toDomain() = ChatSession(id = id, title = title, timestamp = timestamp)
+fun ChatSessionDto.toDomain() =
+    ChatSession(id = id, title = title, timestamp = timestamp, isRemembered = isRemembered, summary = summary?.takeIf { it.isNotBlank() })
 
 fun ChatMessageDto.toDomain() =
     ChatMessage(

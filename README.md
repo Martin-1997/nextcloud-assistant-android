@@ -12,19 +12,22 @@ All AI processing happens on your own Nextcloud server, using the providers your
 ## Features
 
 - **Chat with AI**: conversations, history, regenerate, rename/delete, generated titles,
-  confirm/reject Context Agent actions
+  Markdown answers, **memories** ("Remember this" per conversation), confirm/reject Context
+  Agent actions and example requests when the Context Agent is installed
 - **Every task type the server offers** (generate text, summarize, headline, topics, reformulate,
   translate, context write, image and sticker generation, speech-to-text, …). Forms are built from
   the server's task type shapes (text, number, enum, files, images, audio, lists), so new types
   work without an app update
 - File/image upload, audio recording, import text from documents
 - Results: copy, share, open, save to Nextcloud, public share link
-- History per task type, cancel, "notify me when ready" (Nextcloud notification)
+- Task types grouped by category, with the provider that processes them
+- History per task type, cancel, "notify me when ready" (Nextcloud notification, can be withdrawn)
 - "Share → Nextcloud Assistant" from any app
 - Login like the Nextcloud Files app: **Login Flow v2** or **SSO with the Files app account**
 - Server theming color
 
-Requirements: Nextcloud 32+, the Assistant app, and at least one TaskProcessing provider.
+Requirements: Nextcloud 33+ with the Assistant app 3.x, and at least one TaskProcessing provider.
+Older servers get a warning banner.
 
 ## Architecture
 
@@ -41,6 +44,8 @@ ui              Compose screens (login, main drawer, task, chat, about)
 
 ## Development
 
+Requires **JDK 21** (the Markdown renderer is compiled for Java 21, which the JVM unit tests need).
+
 ```bash
 ./gradlew assembleDebug          # build
 ./gradlew ktlintCheck detekt lintDebug
@@ -49,7 +54,7 @@ ui              Compose screens (login, main drawer, task, chat, about)
 
 ### Local Nextcloud test instance
 
-`docker/` contains Nextcloud 32 with the Assistant app and a patched `testing` app that provides
+`docker/` contains Nextcloud 33 with the Assistant app and a patched `testing` app that provides
 fake AI providers (text, chat, summary, headline, topics, reformulate, translate, image,
 speech-to-text), so no real LLM is needed.
 
@@ -75,7 +80,7 @@ SCREENSHOTS=true ./gradlew testDebugUnitTest --tests '*ScreenshotTest*'
 ### CI
 
 `.github/workflows/ci.yml` runs on every push and PR:
-lint/detekt/Android lint, unit + Robolectric tests, live API tests against Nextcloud 32 in Docker,
+lint/detekt/Android lint, unit + Robolectric tests, live API tests against Nextcloud 33 in Docker,
 and instrumented end-to-end tests on an emulator against the same Docker instance.
 
 ## Versioning & releases

@@ -54,6 +54,9 @@ fun TaskTypeDto.toDomain(): TaskType =
         optionalInputs = parseShape(optionalInputShape, optionalInputShapeEnumValues, optionalInputShapeDefaults, optional = true),
         outputs = parseShape(outputShape, null, null, optional = false),
         optionalOutputs = parseShape(optionalOutputShape, null, null, optional = true),
+        categoryId = category?.id ?: "other",
+        categoryName = category?.name,
+        providerName = preferredProviderName?.takeIf { it.isNotBlank() },
     )
 
 fun TaskDto.toDomain(): Task =

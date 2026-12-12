@@ -31,7 +31,7 @@ import java.net.URL
 import java.util.Base64
 
 /**
- * Drives the real app against a real Nextcloud 32 with the Assistant app and
+ * Drives the real app against a real Nextcloud 33 with the Assistant app and
  * fake AI providers (docker/docker-compose.yml). Instrumentation arguments:
  * ncUrl (e.g. http://10.0.2.2:18081), ncUser, ncPassword. Skipped without them.
  *

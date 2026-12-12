@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -172,12 +173,23 @@ fun TaskScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize().padding(padding).testTag("task-form"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Text(type.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column {
+                    Text(type.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // Like the web UI (assistant 3.4+): which provider will process the task.
+                    type.providerName?.let {
+                        Text(
+                            stringResource(R.string.provided_by, it),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp).testTag("provider-name"),
+                        )
+                    }
+                }
             }
             items(type.inputs, key = { "in-${it.key}" }) { field ->
                 TaskField(
@@ -233,7 +245,7 @@ fun TaskScreen(
                         state.notifyRequested,
                         state.pollError,
                         viewModel::cancelCurrent,
-                        viewModel::notifyWhenReady,
+                        viewModel::toggleNotify,
                         viewModel::retryPolling,
                         outputActions,
                     )
@@ -296,9 +308,9 @@ private fun ResultCard(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
-                        OutlinedButton(onClick = onNotify, enabled = !notifyRequested) {
-                            Icon(Icons.Default.Notifications, null)
-                            Text(stringResource(if (notifyRequested) R.string.notify_requested else R.string.notify_when_ready))
+                        OutlinedButton(onClick = onNotify, modifier = Modifier.testTag("notify-toggle")) {
+                            Icon(if (notifyRequested) Icons.Default.NotificationsOff else Icons.Default.Notifications, null)
+                            Text(stringResource(if (notifyRequested) R.string.notify_cancel else R.string.notify_when_ready))
                         }
                     }
                 }

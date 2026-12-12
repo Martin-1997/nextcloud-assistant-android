@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,16 +29,19 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zeitlerit.ncassistant.R
+import com.zeitlerit.ncassistant.data.repository.MIN_NEXTCLOUD_VERSION
+import com.zeitlerit.ncassistant.domain.TaskType
 import com.zeitlerit.ncassistant.ui.chat.ChatScreen
 import com.zeitlerit.ncassistant.ui.common.icon
 import com.zeitlerit.ncassistant.ui.task.TaskScreen
@@ -92,17 +98,27 @@ fun MainScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 28.dp, end = 16.dp, bottom = 16.dp),
                     )
-                    state.taskTypes.forEach { type ->
-                        NavigationDrawerItem(
-                            icon = { Icon(type.icon(), contentDescription = null) },
-                            label = { Text(type.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            selected = type.id == state.selectedTypeId,
-                            onClick = {
-                                viewModel.select(type.id)
-                                scope.launch { drawerState.close() }
-                            },
-                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                        )
+                    state.groupedTaskTypes.forEach { (category, types) ->
+                        if (category != null && state.groupedTaskTypes.size > 1) {
+                            Text(
+                                category,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(start = 28.dp, top = 12.dp, bottom = 4.dp),
+                            )
+                        }
+                        types.forEach { type ->
+                            NavigationDrawerItem(
+                                icon = { Icon(type.icon(), contentDescription = null) },
+                                label = { Text(type.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                selected = type.id == state.selectedTypeId,
+                                onClick = {
+                                    viewModel.select(type.id)
+                                    scope.launch { drawerState.close() }
+                                },
+                                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                            )
+                        }
                     }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     NavigationDrawerItem(
@@ -129,49 +145,78 @@ fun MainScreen(
     ) {
         val selected = state.selectedType
         val openDrawer: () -> Unit = { scope.launch { drawerState.open() } }
-        when {
-            selected?.isChat == true -> ChatScreen(onOpenDrawer = openDrawer)
-            selected != null ->
-                TaskScreen(
-                    type = selected,
-                    serverUrl = state.serverUrl.orEmpty(),
-                    sharedText = state.sharedText,
-                    onSharedTextConsumed = viewModel::consumeSharedText,
-                    onOpenDrawer = openDrawer,
-                )
-            else ->
-                Scaffold(
-                    topBar = {
-                        TopAppBar(
-                            title = { Text(stringResource(R.string.app_name)) },
-                            navigationIcon = {
-                                IconButton(onClick = openDrawer) { Icon(Icons.Default.Menu, stringResource(R.string.open_menu)) }
-                            },
-                            actions = {
-                                IconButton(onClick = viewModel::refresh) { Icon(Icons.Default.Refresh, stringResource(R.string.refresh)) }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(),
-                        )
-                    },
-                ) { padding ->
-                    Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
-                        when {
-                            state.loading -> CircularProgressIndicator()
-                            else ->
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                                ) {
-                                    Text(
-                                        state.error ?: stringResource(R.string.no_task_types),
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    Button(onClick = viewModel::refresh) { Text(stringResource(R.string.common_retry)) }
-                                }
-                        }
+        val serverVersion by viewModel.serverMajorVersion.collectAsState()
+        Column(Modifier.fillMaxSize()) {
+            serverVersion?.takeIf { it < MIN_NEXTCLOUD_VERSION }?.let { UnsupportedServerBanner(it) }
+            Box(Modifier.weight(1f)) {
+                MainContent(selected, state, viewModel, openDrawer)
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnsupportedServerBanner(version: Int) {
+    Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
+        Text(
+            stringResource(R.string.unsupported_server, version, MIN_NEXTCLOUD_VERSION),
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("unsupported-server"),
+        )
+    }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun MainContent(
+    selected: TaskType?,
+    state: MainUiState,
+    viewModel: MainViewModel,
+    openDrawer: () -> Unit,
+) {
+    when {
+        selected?.isChat == true -> ChatScreen(onOpenDrawer = openDrawer)
+        selected != null ->
+            TaskScreen(
+                type = selected,
+                serverUrl = state.serverUrl.orEmpty(),
+                sharedText = state.sharedText,
+                onSharedTextConsumed = viewModel::consumeSharedText,
+                onOpenDrawer = openDrawer,
+            )
+        else ->
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        title = { Text(stringResource(R.string.app_name)) },
+                        navigationIcon = {
+                            IconButton(onClick = openDrawer) { Icon(Icons.Default.Menu, stringResource(R.string.open_menu)) }
+                        },
+                        actions = {
+                            IconButton(onClick = viewModel::refresh) { Icon(Icons.Default.Refresh, stringResource(R.string.refresh)) }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(),
+                    )
+                },
+            ) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
+                    when {
+                        state.loading -> CircularProgressIndicator()
+                        else ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                Text(
+                                    state.error ?: stringResource(R.string.no_task_types),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Button(onClick = viewModel::refresh) { Text(stringResource(R.string.common_retry)) }
+                            }
                     }
                 }
-        }
+            }
     }
 }

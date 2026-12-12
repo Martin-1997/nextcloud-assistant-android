@@ -44,18 +44,61 @@ class ChatRepositoryTest {
     fun `create session sends the timestamp`() =
         runBlocking {
             server.enqueue(
-                "PUT $chat/new_session",
+                "POST $chat/sessions",
                 """{"session":{"id":5,"user_id":"u","title":null,"timestamp":1700000000,"agency_conversation_token":null,"agency_pending_actions":null}}""",
             )
             val session = repository.createSession()
             assertEquals(5L, session.id)
-            assertEquals(
-                "1700000000",
-                server.requests
-                    .single()
-                    .requestUrl!!
-                    .queryParameter("timestamp"),
+            val body =
+                Json
+                    .parseToJsonElement(
+                        server.requests
+                            .single()
+                            .body
+                            .readUtf8(),
+                    ).jsonObject
+            assertEquals("1700000000", body["timestamp"]!!.jsonPrimitive.content)
+        }
+
+    @Test
+    fun `remembering a session updates it via the RESTful route`() =
+        runBlocking {
+            server.enqueue("PUT $chat/sessions/7", "[]")
+            repository.setRemembered(7, true)
+            val body =
+                Json
+                    .parseToJsonElement(
+                        server.requests
+                            .single()
+                            .body
+                            .readUtf8(),
+                    ).jsonObject
+            assertEquals("true", body["is_remembered"]!!.jsonPrimitive.content)
+            assertEquals(null, body["title"])
+        }
+
+    @Test
+    fun `remembered sessions expose their summary`() =
+        runBlocking {
+            server.enqueue(
+                "GET $chat/sessions",
+                """[{"id":1,"title":"T","timestamp":1,"summary":"Likes hiking","is_remembered":true,"is_summary_up_to_date":true}]""",
             )
+            val session = repository.sessions().single()
+            assertEquals(true, session.isRemembered)
+            assertEquals("Likes hiking", session.summary)
+        }
+
+    @Test
+    fun `the context agent is detected from the core task types`() =
+        runBlocking {
+            server.enqueue(
+                "GET /ocs/v2.php/taskprocessing/tasktypes",
+                TestServer.ocs("""{"types":{"core:text2text":{},"core:contextagent:interaction":{}}}"""),
+            )
+            server.enqueue("GET /ocs/v2.php/taskprocessing/tasktypes", TestServer.ocs("""{"types":{"core:text2text":{}}}"""))
+            assertEquals(true, repository.agencyAvailable())
+            assertEquals(false, repository.agencyAvailable())
         }
 
     @Test

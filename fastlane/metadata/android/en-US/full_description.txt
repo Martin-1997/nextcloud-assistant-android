@@ -2,8 +2,10 @@ An unofficial Android client for the <b>Nextcloud Assistant</b> app. All AI feat
 
 <b>Features</b>
 <ul>
-<li>Chat with AI: conversations with history, regenerate answers, rename and delete conversations, automatic titles</li>
+<li>Chat with AI: conversations with history, regenerate answers, rename and delete conversations, automatic titles, formatted (Markdown) answers</li>
+<li>Memories: let the assistant remember a conversation and take it into account in every new one</li>
 <li>Confirm or reject actions proposed by the Context Agent</li>
+<li>Task types grouped by category, showing which AI provider processes them</li>
 <li>Every task type your server offers: generate text, summarize, headline, topics, reformulate, translate, context write, image and sticker generation, speech-to-text and more</li>
 <li>Forms are built dynamically from the server's task type description, so new task types work without an app update</li>
 <li>Upload files and images as input, record audio, or import text from documents</li>
@@ -14,4 +16,4 @@ An unofficial Android client for the <b>Nextcloud Assistant</b> app. All AI feat
 <li>Uses your server's theming color</li>
 </ul>
 
-Requires Nextcloud 32 or later with the Assistant app and at least one AI provider installed.
+Requires Nextcloud 33 or later with the Assistant app and at least one AI provider installed.
