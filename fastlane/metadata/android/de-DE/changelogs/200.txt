@@ -1,0 +1,6 @@
+• Benötigt Nextcloud 33, 34 oder 35 mit der Assistant-App
+• Chat: Erinnerungen, Antworten in Markdown, Beispielanfragen für den Context Agent
+• Nextcloud 35 / Assistant 4: Antworten live, Gedankengang, Erzeugen stoppen, mehrere Unterhaltungen löschen, automatische Titel, Warteschlangenposition
+• Aufgaben nach Kategorie gruppiert, mit Anbieter
+• „Benachrichtigen, wenn fertig" kann zurückgenommen werden
+• Was der Server nicht unterstützt, wird ausgeblendet

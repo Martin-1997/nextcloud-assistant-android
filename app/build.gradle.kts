@@ -44,8 +44,8 @@ android {
         // SemVer. versionCode = MAJOR * 10000 + MINOR * 100 + PATCH.
         // Keep both as literals: F-Droid's update checker reads them from here.
         // Use ./scripts/bump-version.sh to change them.
-        versionCode = 100
-        versionName = "0.1.0"
+        versionCode = 200
+        versionName = "0.2.0"
 
         testInstrumentationRunner = "com.zeitlerit.ncassistant.HiltTestRunner"
     }

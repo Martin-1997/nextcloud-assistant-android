@@ -1,0 +1,6 @@
+• Requires Nextcloud 33, 34 or 35 with the Assistant app
+• Chat: memories, Markdown answers, example requests for the Context Agent
+• Nextcloud 35 / Assistant 4: live answers, reasoning, stop generating, delete several conversations, automatic titles, queue position
+• Tasks grouped by category, with the provider shown
+• "Notify me when ready" can be withdrawn
+• Features the server doesn't support are hidden
