@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -81,7 +82,8 @@ class EndToEndTest {
     private fun openTaskType(name: String) {
         composeRule.onNodeWithContentDescription("Open menu").performClick()
         composeRule.waitUntilExactlyOneExists(hasText(name), TIMEOUT)
-        composeRule.onNodeWithText(name).performClick()
+        // The menu is grouped by category and scrolls: bring the item into view first.
+        composeRule.onNodeWithText(name).performScrollTo().performClick()
     }
 
     @Test
@@ -90,7 +92,12 @@ class EndToEndTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag("chat-input"), TIMEOUT)
         composeRule.onNodeWithTag("chat-input").performTextInput("Hello from Android")
         composeRule.onNodeWithTag("chat-send").performClick()
-        composeRule.waitUntilAtLeastOneExists(hasText("Fake core:text2text:chat result for: Hello from Android"), TIMEOUT)
+        // NC 33's fake chat provider echoes the input in a Markdown list.
+        composeRule.waitUntilAtLeastOneExists(hasTestTag("message-assistant"), TIMEOUT)
+        composeRule.waitUntilAtLeastOneExists(
+            hasText("Hello from Android", substring = true) and hasAnyAncestor(hasTestTag("markdown")),
+            TIMEOUT,
+        )
     }
 
     @Test
