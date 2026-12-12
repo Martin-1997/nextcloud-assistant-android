@@ -87,5 +87,18 @@
     <string name="agency_suggestion_share">Kannst du einen Freigabelink für mich erstellen?</string>
     <string name="agency_suggestion_actions">Welche Aktionen kannst du für mich ausführen?</string>
     <string name="provided_by">Bereitgestellt von %1$s</string>
-    <string name="unsupported_server">Auf diesem Server läuft Nextcloud %1$d. Die App benötigt Nextcloud %2$d oder neuer, daher funktionieren einige Funktionen eventuell nicht.</string>
+    <string name="unsupported_server">Auf diesem Server läuft Nextcloud %1$d. Die App unterstützt die gepflegten Versionen Nextcloud %2$d bis %3$d, daher funktionieren einige Funktionen eventuell nicht.</string>
+    <string name="assistant_unavailable">Die Assistant-App ist auf diesem Server nicht installiert oder ausgeschaltet.</string>
+    <string name="stop_generating">Erzeugen stoppen</string>
+    <string name="queue_position">In der Warteschlange, Position %1$d</string>
+    <string name="show_reasoning">Gedankengang anzeigen</string>
+    <string name="hide_reasoning">Gedankengang ausblenden</string>
+    <plurals name="delete_selected">
+        <item quantity="one">%1$d Unterhaltung löschen</item>
+        <item quantity="other">%1$d Unterhaltungen löschen</item>
+    </plurals>
+    <plurals name="delete_selected_confirm">
+        <item quantity="one">Möchtest du die ausgewählte Unterhaltung wirklich löschen?</item>
+        <item quantity="other">Möchtest du die %1$d ausgewählten Unterhaltungen wirklich löschen?</item>
+    </plurals>
 </resources>

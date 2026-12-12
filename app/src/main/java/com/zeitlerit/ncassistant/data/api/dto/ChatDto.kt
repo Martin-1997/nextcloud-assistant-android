@@ -42,6 +42,22 @@ data class ChatMessageDto(
     val sources: String? = null,
     val attachments: List<ChatAttachmentDto> = emptyList(),
     val sessionAgencyPendingActions: JsonElement? = null,
+    /** Assistant 4.0+: the model's reasoning, if the provider returns it. */
+    val reasoning: String? = null,
+)
+
+/** 417 from check_generation: still working; `task_output` holds the partial output while running. */
+@Serializable
+data class GenerationProgressDto(
+    @SerialName("task_status") val taskStatus: Int? = null,
+    @SerialName("slow_pickup") val slowPickup: Boolean = false,
+    @SerialName("task_output") val taskOutput: JsonElement? = null,
+)
+
+/** DELETE /chat/sessions (Assistant 4.1+). */
+@Serializable
+data class DeleteSessionsRequest(
+    val sessionIds: List<Long>,
 )
 
 @Serializable

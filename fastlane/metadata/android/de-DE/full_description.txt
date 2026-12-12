@@ -16,4 +16,4 @@ Ein inoffizieller Android-Client für die <b>Nextcloud Assistant</b>-App. Alle K
 <li>Verwendet die Theming-Farbe deines Servers</li>
 </ul>
 
-Benötigt Nextcloud 33 oder neuer mit der Assistant-App und mindestens einem KI-Anbieter.
+Benötigt eine gepflegte Nextcloud-Version (33 bis 35) mit der Assistant-App und mindestens einem KI-Anbieter.

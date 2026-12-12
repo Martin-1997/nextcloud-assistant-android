@@ -127,7 +127,7 @@ jobs:
               echo "> Test build signed with a temporary key: later versions can't be installed over it."
               echo
             fi
-            echo "**Install:** download \`NC-Assistant-${{ steps.version.outputs.name }}-release.apk\` below. Requires Nextcloud 33+ with the Assistant app."
+            echo "**Install:** download \`NC-Assistant-${{ steps.version.outputs.name }}-release.apk\` below. Requires Nextcloud 33 to 35 with the Assistant app."
             echo
           } > release-notes.md
 
