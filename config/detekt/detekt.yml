@@ -45,4 +45,4 @@ complexity:
     # These map 1:1 onto backend endpoints or aggregate all actions for one
     # screen by design (see AssistantApi.kt) — the count is
     # intentional, not a sign the type should be split up.
-    excludes: ['**/data/api/**', '**/data/repository/**', '**/*ViewModel.kt']
+    excludes: ['**/data/api/**', '**/data/repository/**', '**/*ViewModel.kt', '**/test/**', '**/androidTest/**']

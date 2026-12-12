@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.zeitlerit.ncassistant.TestServer
 import com.zeitlerit.ncassistant.TestServer.Companion.ocs
 import com.zeitlerit.ncassistant.UnconfinedMainRule
+import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.data.repository.TaskRepository
 import com.zeitlerit.ncassistant.domain.FieldValue
 import com.zeitlerit.ncassistant.domain.ShapeField
@@ -53,7 +54,11 @@ class TaskViewModelTest {
             optionalOutputs = emptyList(),
         )
 
-    private fun viewModel() = TaskViewModel(TaskRepository(server.api), FakeLocalFiles(), FakeVoiceRecorder()).also { viewModels += it }
+    private fun viewModel() =
+        TaskViewModel(TaskRepository(server.api), FakeLocalFiles(), FakeVoiceRecorder(), CapabilitiesRepository(server.api)).also {
+            viewModels +=
+                it
+        }
 
     private fun task(
         status: String,

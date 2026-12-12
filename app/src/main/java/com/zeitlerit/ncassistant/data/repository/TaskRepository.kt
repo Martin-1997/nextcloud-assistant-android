@@ -87,6 +87,9 @@ class TaskRepository
             api.deleteTask(id).requireSuccess()
         }
 
+        /** Position of a scheduled task in the processing queue (core API, NC 35+), 0 = next. */
+        suspend fun queuePosition(taskId: Long): Int? = runCatching { api.taskQueuePosition(taskId).ocs.data }.getOrNull()
+
         /** Whether a "notify me when ready" request exists for the task. */
         suspend fun isNotifyRequested(taskId: Long): Boolean =
             api

@@ -32,7 +32,7 @@ import java.net.URL
 import java.util.Base64
 
 /**
- * Drives the real app against a real Nextcloud 33 with the Assistant app and
+ * Drives the real app against a real Nextcloud (33, 34 or 35 in CI) with the Assistant app and
  * fake AI providers (docker/docker-compose.yml). Instrumentation arguments:
  * ncUrl (e.g. http://10.0.2.2:18081), ncUser, ncPassword. Skipped without them.
  *
@@ -92,7 +92,7 @@ class EndToEndTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag("chat-input"), TIMEOUT)
         composeRule.onNodeWithTag("chat-input").performTextInput("Hello from Android")
         composeRule.onNodeWithTag("chat-send").performClick()
-        // NC 33's fake chat provider echoes the input in a Markdown list.
+        // The fake chat provider (NC 33+) echoes the input in a Markdown list.
         // The bubble (long-press target) merges its text, so match on the bubble itself.
         composeRule.waitUntilAtLeastOneExists(
             hasTestTag("message-assistant") and hasText("Hello from Android", substring = true),

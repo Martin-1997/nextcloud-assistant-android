@@ -41,6 +41,7 @@ data class ChatMessage(
     val content: String,
     val timestamp: Long,
     val attachments: List<ChatAttachment> = emptyList(),
+    val reasoning: String? = null,
 )
 
 /**
@@ -87,4 +88,5 @@ fun ChatMessageDto.toDomain() =
         content = content,
         timestamp = timestamp,
         attachments = attachments.map { ChatAttachment(it.type, it.fileId) },
+        reasoning = reasoning?.takeIf { it.isNotBlank() },
     )

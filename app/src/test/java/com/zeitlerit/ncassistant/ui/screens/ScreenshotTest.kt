@@ -10,8 +10,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.zeitlerit.ncassistant.TestServer
 import com.zeitlerit.ncassistant.TestServer.Companion.ocs
+import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.data.repository.ChatRepository
 import com.zeitlerit.ncassistant.data.repository.TaskRepository
+import com.zeitlerit.ncassistant.domain.AppVersion
+import com.zeitlerit.ncassistant.domain.ServerInfo
 import com.zeitlerit.ncassistant.fakes.FakeLocalFiles
 import com.zeitlerit.ncassistant.fakes.FakeVoiceRecorder
 import com.zeitlerit.ncassistant.ui.chat.ChatScreen
@@ -44,6 +47,10 @@ class ScreenshotTest {
 
     private val server = TestServer()
 
+    // Newest maintained pair: every feature on.
+
+    private val capabilities by lazy { CapabilitiesRepository(server.api).apply { update(ServerInfo(35, AppVersion(4, 2, 0))) } }
+
     @After
     fun tearDown() = server.close()
 
@@ -67,7 +74,7 @@ class ScreenshotTest {
                {"id":11,"session_id":5,"role":"assistant","content":"Here is a plan:\n\n1. **Day 1:** Alfama and the castle\n2. **Day 2:** Belém and the *LX Factory*\n3. **Day 3:** a day trip to Sintra\n\nTake tram `28` early to avoid the queues.","timestamp":2,"attachments":[]}]""",
         )
         server.always("GET $chat/check_session", """{"messageTaskId":null,"titleTaskId":null,"sessionTitle":"Trip to Lisbon"}""")
-        val vm = ChatViewModel(ChatRepository(server.api) { 1_700_000_000 })
+        val vm = ChatViewModel(ChatRepository(server.api) { 1_700_000_000 }, capabilities)
         compose.setContent { AssistantTheme { ChatScreen(onOpenDrawer = {}, viewModel = vm) } }
         compose.waitUntilExactlyOneExists(hasText("Alfama", substring = true), 10_000)
         save("chat")
@@ -88,7 +95,7 @@ class ScreenshotTest {
                    "input":{"input":"Good morning"},"output":{"output":"Guten Morgen"}}]}""",
             ),
         )
-        val vm = TaskViewModel(TaskRepository(server.api), FakeLocalFiles(), FakeVoiceRecorder())
+        val vm = TaskViewModel(TaskRepository(server.api), FakeLocalFiles(), FakeVoiceRecorder(), capabilities)
         compose.setContent {
             AssistantTheme {
                 TaskScreen(

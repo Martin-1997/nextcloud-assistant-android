@@ -61,8 +61,16 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
 
   integration:
-    name: Integration tests (Nextcloud 33)
+    name: Integration tests (Nextcloud ${{ matrix.nextcloud }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Maintained Nextcloud majors (see docs/compatibility.md); the app store
+        # installs the stable Assistant for each.
+        nextcloud: [33, 34, 35]
+    env:
+      NC_VERSION: ${{ matrix.nextcloud }}
     steps:
       - uses: actions/checkout@v7
 
@@ -90,12 +98,20 @@ jobs:
         if: failure()
         run: |
           docker compose -f docker/docker-compose.yml logs --tail 200
-          docker exec ncassistant-test tail -n 50 /var/www/html/data/nextcloud.log || true
+          docker exec ncassistant-nc${{ matrix.nextcloud }} tail -n 50 /var/www/html/data/nextcloud.log || true
 
   instrumented:
-    name: Instrumented E2E tests (emulator + Nextcloud 33)
+    name: Instrumented E2E tests (emulator + Nextcloud ${{ matrix.nextcloud }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Maintained Nextcloud majors (see docs/compatibility.md); the app store
+        # installs the stable Assistant for each.
+        nextcloud: [33, 34, 35]
+    env:
+      NC_VERSION: ${{ matrix.nextcloud }}
     steps:
       - uses: actions/checkout@v7
 
@@ -142,5 +158,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: instrumented-test-reports
+          name: instrumented-test-reports-nc${{ matrix.nextcloud }}
           path: app/build/reports/androidTests/

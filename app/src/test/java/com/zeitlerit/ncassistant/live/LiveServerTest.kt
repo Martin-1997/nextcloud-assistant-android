@@ -5,13 +5,14 @@ import com.zeitlerit.ncassistant.data.auth.CredentialStorage
 import com.zeitlerit.ncassistant.data.auth.Credentials
 import com.zeitlerit.ncassistant.data.network.AuthInterceptor
 import com.zeitlerit.ncassistant.data.network.SsoNetworkClient
+import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.data.repository.ChatRepository
-import com.zeitlerit.ncassistant.data.repository.MIN_NEXTCLOUD_VERSION
 import com.zeitlerit.ncassistant.data.repository.TaskRepository
-import com.zeitlerit.ncassistant.data.repository.ThemeRepository
 import com.zeitlerit.ncassistant.di.PLACEHOLDER_BASE_URL
 import com.zeitlerit.ncassistant.di.buildRetrofit
+import com.zeitlerit.ncassistant.domain.Feature
 import com.zeitlerit.ncassistant.domain.FieldValue
+import com.zeitlerit.ncassistant.domain.SupportWindow
 import com.zeitlerit.ncassistant.domain.TaskForm
 import com.zeitlerit.ncassistant.domain.TaskStatus
 import com.zeitlerit.ncassistant.domain.fileIds
@@ -107,10 +108,13 @@ class LiveServerTest {
     fun `theming colors are read from capabilities`() =
         runBlocking {
             requireServer()
-            val theme = ThemeRepository(api)
+            val theme = CapabilitiesRepository(api)
             theme.refresh()
             assertNotNull(theme.colors.value?.primaryHex)
-            assertTrue((theme.serverMajorVersion.value ?: 0) >= MIN_NEXTCLOUD_VERSION)
+            val info = theme.serverInfo.value!!
+            // The server under test is one of the maintained majors, with a usable Assistant.
+            assertTrue(info.serverMajor in SupportWindow.MAINTAINED_MAJORS)
+            assertTrue(info.isAssistantUsable)
         }
 
     @Test
@@ -200,5 +204,25 @@ class LiveServerTest {
                 chat.deleteSession(session.id)
             }
             assertTrue(chat.sessions().none { it.id == session.id })
+        }
+
+    /** Endpoints that only some Assistant versions have are used exactly when the server reports them. */
+    @Test
+    fun `version dependent chat features match the server`() =
+        runBlocking {
+            requireServer()
+            val capabilities = CapabilitiesRepository(api).apply { refresh() }
+            val info = capabilities.serverInfo.value!!
+            println("Live server: Nextcloud ${info.serverMajor}, Assistant ${info.assistantVersion}, features ${info.enabledFeatures}")
+            assertEquals(SupportWindow.STABLE_ASSISTANT[info.serverMajor]?.major, info.assistantVersion?.major)
+
+            val chat = ChatRepository(api) { System.currentTimeMillis() / 1000 }
+            val sessions = listOf(chat.createSession("One"), chat.createSession("Two")).map { it.id }
+            if (info.supports(Feature.ChatBulkDelete)) {
+                chat.deleteSessions(sessions)
+            } else {
+                sessions.forEach { chat.deleteSession(it) }
+            }
+            assertTrue(chat.sessions().none { it.id in sessions })
         }
 }

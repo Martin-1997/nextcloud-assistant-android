@@ -16,4 +16,4 @@ An unofficial Android client for the <b>Nextcloud Assistant</b> app. All AI feat
 <li>Uses your server's theming color</li>
 </ul>
 
-Requires Nextcloud 33 or later with the Assistant app and at least one AI provider installed.
+Requires a maintained Nextcloud (33 to 35) with the Assistant app and at least one AI provider installed.

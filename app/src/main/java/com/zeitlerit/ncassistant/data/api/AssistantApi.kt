@@ -4,6 +4,7 @@ import com.zeitlerit.ncassistant.data.api.dto.CapabilitiesData
 import com.zeitlerit.ncassistant.data.api.dto.ChatMessageDto
 import com.zeitlerit.ncassistant.data.api.dto.ChatSessionDto
 import com.zeitlerit.ncassistant.data.api.dto.CoreTaskTypesData
+import com.zeitlerit.ncassistant.data.api.dto.DeleteSessionsRequest
 import com.zeitlerit.ncassistant.data.api.dto.FileShareData
 import com.zeitlerit.ncassistant.data.api.dto.NewMessageRequest
 import com.zeitlerit.ncassistant.data.api.dto.NewSessionRequest
@@ -167,6 +168,17 @@ interface AssistantApi {
         @Path("id") sessionId: Long,
         @Body request: UpdateSessionRequest,
     ): Response<ResponseBody>
+
+    @HTTP(method = "DELETE", path = "$CHAT/sessions", hasBody = true)
+    suspend fun deleteChatSessions(
+        @Body request: DeleteSessionsRequest,
+    ): Response<ResponseBody>
+
+    /** Core, NC 35+: position of a scheduled task in the queue (a bare integer). */
+    @GET("$OCS/taskprocessing/tasks/{id}/queue_position")
+    suspend fun taskQueuePosition(
+        @Path("id") id: Long,
+    ): OcsEnvelope<Int>
 
     @DELETE("$CHAT/sessions/{id}")
     suspend fun deleteChatSession(

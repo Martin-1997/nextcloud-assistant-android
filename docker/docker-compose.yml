@@ -1,12 +1,19 @@
-# Local Nextcloud 33 test instance with the Assistant app and the (patched)
+# Local Nextcloud test instance with the Assistant app and the (patched)
 # "testing" app, which provides fake TaskProcessing providers (no real LLM needed).
 #
-#   docker compose up -d        # http://localhost:18081  (admin/admin, testuser/Assistant-Test-2026!)
+# Pick the major with NC_VERSION (one of the maintained majors, default 35);
+# the Assistant app store installs the matching Assistant release.
+# Each major gets its own compose project, so their data volumes don't mix.
+#
+#   NC_VERSION=33 docker compose -f docker/docker-compose.yml up -d --wait
+#   http://localhost:18081  (admin/admin, testuser/Assistant-Test-2026!)
 #   Android emulator: http://10.0.2.2:18081
+name: ncassistant-nc${NC_VERSION:-35}
+
 services:
   nextcloud:
-    image: nextcloud:33-apache
-    container_name: ncassistant-test
+    image: nextcloud:${NC_VERSION:-35}-apache
+    container_name: ncassistant-nc${NC_VERSION:-35}
     ports:
       - "${NC_PORT:-18081}:80"
     environment:
@@ -16,7 +23,8 @@ services:
       NEXTCLOUD_TRUSTED_DOMAINS: "localhost 10.0.2.2 127.0.0.1 nextcloud"
     volumes:
       - nc_html:/var/www/html
-      - ./apps/testing:/opt/testing-app:ro
+      # Vendored per major by docker/vendor-testing-app.sh
+      - ./apps/testing-${NC_VERSION:-35}:/opt/testing-app:ro
       - ./setup.sh:/docker-entrypoint-hooks.d/post-installation/setup.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost/status.php | grep -q '\"installed\":true'"]
@@ -26,8 +34,8 @@ services:
 
   # Processes scheduled TaskProcessing tasks immediately (instead of waiting for cron)
   worker:
-    image: nextcloud:33-apache
-    container_name: ncassistant-worker
+    image: nextcloud:${NC_VERSION:-35}-apache
+    container_name: ncassistant-nc${NC_VERSION:-35}-worker
     user: www-data
     depends_on:
       nextcloud:

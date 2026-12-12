@@ -90,5 +90,18 @@
     <string name="agency_suggestion_share">Can you create a share link for me?</string>
     <string name="agency_suggestion_actions">Which actions can you do for me?</string>
     <string name="provided_by">Provided by %1$s</string>
-    <string name="unsupported_server">This server runs Nextcloud %1$d. The app needs Nextcloud %2$d or newer, so some features may not work.</string>
+    <string name="unsupported_server">This server runs Nextcloud %1$d. The app supports the maintained versions Nextcloud %2$d to %3$d, so some features may not work.</string>
+    <string name="assistant_unavailable">The Assistant app is not installed or is turned off on this server.</string>
+    <string name="stop_generating">Stop generating</string>
+    <string name="queue_position">Waiting in queue, position %1$d</string>
+    <string name="show_reasoning">Show reasoning</string>
+    <string name="hide_reasoning">Hide reasoning</string>
+    <plurals name="delete_selected">
+        <item quantity="one">Delete %1$d conversation</item>
+        <item quantity="other">Delete %1$d conversations</item>
+    </plurals>
+    <plurals name="delete_selected_confirm">
+        <item quantity="one">Do you really want to delete the selected conversation?</item>
+        <item quantity="other">Do you really want to delete the %1$d selected conversations?</item>
+    </plurals>
 </resources>

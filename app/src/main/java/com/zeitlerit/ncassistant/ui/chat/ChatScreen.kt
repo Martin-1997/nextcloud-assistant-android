@@ -34,10 +34,12 @@ import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -69,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,6 +81,7 @@ import com.zeitlerit.ncassistant.R
 import com.zeitlerit.ncassistant.domain.ChatMessage
 import com.zeitlerit.ncassistant.domain.ChatRole
 import com.zeitlerit.ncassistant.domain.ChatSession
+import com.zeitlerit.ncassistant.domain.Feature
 import com.zeitlerit.ncassistant.domain.PendingAgencyActions
 import kotlinx.coroutines.launch
 
@@ -93,6 +97,7 @@ fun ChatScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<ChatSession?>(null) }
     var confirmDelete by remember { mutableStateOf<ChatSession?>(null) }
+    var confirmBulkDelete by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(viewModel) { viewModel.toasts.collect { snackbar.showSnackbar(it) } }
@@ -132,21 +137,23 @@ fun ChatScreen(
                                         renaming = session
                                     },
                                 )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.remember_conversation)) },
-                                    leadingIcon = { Icon(Icons.Default.Memory, null) },
-                                    trailingIcon = {
-                                        Switch(
-                                            checked = session.isRemembered,
-                                            onCheckedChange = null,
-                                            modifier = Modifier.testTag("remember-switch"),
-                                        )
-                                    },
-                                    onClick = {
-                                        menuOpen = false
-                                        viewModel.setRemembered(session, !session.isRemembered)
-                                    },
-                                )
+                                if (state.has(Feature.ChatMemories)) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.remember_conversation)) },
+                                        leadingIcon = { Icon(Icons.Default.Memory, null) },
+                                        trailingIcon = {
+                                            Switch(
+                                                checked = session.isRemembered,
+                                                onCheckedChange = null,
+                                                modifier = Modifier.testTag("remember-switch"),
+                                            )
+                                        },
+                                        onClick = {
+                                            menuOpen = false
+                                            viewModel.setRemembered(session, !session.isRemembered)
+                                        },
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.generate_title)) },
                                     leadingIcon = { Icon(Icons.Default.AutoAwesome, null) },
@@ -197,12 +204,20 @@ fun ChatScreen(
                                 MessageBubble(
                                     message = message,
                                     canRegenerate = message.id == lastAssistantId && !state.generating,
+                                    markdown = state.has(Feature.ChatMarkdown),
+                                    showReasoning = state.has(Feature.ChatReasoning),
                                     onRegenerate = { viewModel.regenerate(message) },
                                     onDelete = { viewModel.deleteMessage(message) },
                                 )
                             }
                             if (state.generating) {
-                                item(key = "typing") { TypingBubble() }
+                                item(key = "typing") {
+                                    TypingBubble(
+                                        partialAnswer = state.partialAnswer,
+                                        queuePosition = state.queuePosition,
+                                        markdown = state.has(Feature.ChatMarkdown),
+                                    )
+                                }
                             }
                         }
                 }
@@ -236,12 +251,21 @@ fun ChatScreen(
                     maxLines = 6,
                     modifier = Modifier.weight(1f).testTag("chat-input"),
                 )
-                FilledIconButton(
-                    onClick = viewModel::send,
-                    enabled = state.canSend,
-                    modifier = Modifier.padding(start = 8.dp).testTag("chat-send"),
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.send))
+                if (state.generating && state.generationTaskId != null && state.has(Feature.ChatCancelGeneration)) {
+                    FilledIconButton(
+                        onClick = viewModel::cancelGeneration,
+                        modifier = Modifier.padding(start = 8.dp).testTag("chat-stop"),
+                    ) {
+                        Icon(Icons.Default.Stop, stringResource(R.string.stop_generating))
+                    }
+                } else {
+                    FilledIconButton(
+                        onClick = viewModel::send,
+                        enabled = state.canSend,
+                        modifier = Modifier.padding(start = 8.dp).testTag("chat-send"),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.send))
+                    }
                 }
             }
         }
@@ -249,7 +273,20 @@ fun ChatScreen(
 
     if (showSessions) {
         ModalBottomSheet(onDismissRequest = { showSessions = false }) {
-            Text(stringResource(R.string.conversations), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.conversations),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f).padding(vertical = 16.dp),
+                )
+                val selected = state.selectedSessionIds.size
+                if (selected > 0) {
+                    TextButton(onClick = viewModel::clearSessionSelection) { Text(stringResource(R.string.cancel)) }
+                    TextButton(onClick = { confirmBulkDelete = true }, modifier = Modifier.testTag("delete-selected")) {
+                        Text(pluralStringResource(R.plurals.delete_selected, selected, selected))
+                    }
+                }
+            }
             if (state.sessions.isEmpty()) {
                 Text(stringResource(R.string.no_conversations), modifier = Modifier.padding(16.dp))
             }
@@ -291,9 +328,18 @@ fun ChatScreen(
                                 null
                             },
                         trailingContent = {
-                            IconButton(
-                                onClick = { confirmDelete = session },
-                            ) { Icon(Icons.Default.Delete, stringResource(R.string.delete)) }
+                            if (state.has(Feature.ChatBulkDelete)) {
+                                // Assistant 4.1+: select several conversations and delete them at once.
+                                Checkbox(
+                                    checked = session.id in state.selectedSessionIds,
+                                    onCheckedChange = { viewModel.toggleSessionSelection(session) },
+                                    modifier = Modifier.testTag("session-select"),
+                                )
+                            } else {
+                                IconButton(
+                                    onClick = { confirmDelete = session },
+                                ) { Icon(Icons.Default.Delete, stringResource(R.string.delete)) }
+                            }
                         },
                         modifier =
                             Modifier.clickable {
@@ -322,6 +368,22 @@ fun ChatScreen(
         )
     }
 
+    if (confirmBulkDelete) {
+        val count = state.selectedSessionIds.size
+        AlertDialog(
+            onDismissRequest = { confirmBulkDelete = false },
+            title = { Text(pluralStringResource(R.plurals.delete_selected, count, count)) },
+            text = { Text(pluralStringResource(R.plurals.delete_selected_confirm, count, count)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteSelectedSessions()
+                    confirmBulkDelete = false
+                }, modifier = Modifier.testTag("confirm-delete-selected")) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmBulkDelete = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
     confirmDelete?.let { session ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
@@ -343,6 +405,8 @@ fun ChatScreen(
 private fun MessageBubble(
     message: ChatMessage,
     canRegenerate: Boolean,
+    markdown: Boolean,
+    showReasoning: Boolean,
     onRegenerate: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -362,9 +426,27 @@ private fun MessageBubble(
                     .padding(12.dp)
                     .testTag(if (isHuman) "message-human" else "message-assistant"),
             ) {
+                val reasoning = message.reasoning.takeIf { showReasoning && !isHuman }
+                if (reasoning != null) {
+                    var expanded by remember { mutableStateOf(false) }
+                    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("reasoning-toggle")) {
+                        Text(stringResource(if (expanded) R.string.hide_reasoning else R.string.show_reasoning))
+                    }
+                    if (expanded) {
+                        Text(
+                            reasoning,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 8.dp).testTag("reasoning"),
+                        )
+                    }
+                }
                 SelectionContainer {
-                    if (isHuman) {
-                        Text(message.content, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    if (isHuman || !markdown) {
+                        Text(
+                            message.content,
+                            color = if (isHuman) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        )
                     } else {
                         // Assistant 3.2+ formats chat answers as Markdown.
                         Markdown(message.content, modifier = Modifier.testTag("markdown"))
@@ -406,16 +488,32 @@ private fun MessageBubble(
 }
 
 @Composable
-private fun TypingBubble() {
-    Row(
+private fun TypingBubble(
+    partialAnswer: String?,
+    queuePosition: Int?,
+    markdown: Boolean,
+) {
+    Column(
         Modifier
+            .widthIn(max = 320.dp)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(16.dp))
             .padding(12.dp)
             .testTag("chat-typing"),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-        Text(stringResource(R.string.assistant_thinking), modifier = Modifier.padding(start = 8.dp))
+        // Streaming (Assistant 4.0+): show the answer as it is being written.
+        partialAnswer?.let {
+            if (markdown) Markdown(it, Modifier.testTag("chat-partial")) else Text(it, Modifier.testTag("chat-partial"))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            val status =
+                if (queuePosition != null) {
+                    stringResource(R.string.queue_position, queuePosition + 1)
+                } else {
+                    stringResource(R.string.assistant_thinking)
+                }
+            if (partialAnswer == null) Text(status, modifier = Modifier.padding(start = 8.dp).testTag("chat-status"))
+        }
     }
 }
 

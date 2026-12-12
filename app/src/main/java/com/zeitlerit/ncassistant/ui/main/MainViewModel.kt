@@ -5,8 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.zeitlerit.ncassistant.data.api.AssistantApi
 import com.zeitlerit.ncassistant.data.api.userMessage
 import com.zeitlerit.ncassistant.data.auth.AuthRepository
+import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.data.repository.TaskRepository
-import com.zeitlerit.ncassistant.data.repository.ThemeRepository
+import com.zeitlerit.ncassistant.domain.ServerInfo
 import com.zeitlerit.ncassistant.domain.TaskType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,14 +43,14 @@ class MainViewModel
     constructor(
         private val taskRepository: TaskRepository,
         private val authRepository: AuthRepository,
-        private val themeRepository: ThemeRepository,
+        private val capabilitiesRepository: CapabilitiesRepository,
         private val api: AssistantApi,
     ) : ViewModel() {
         private val _state = MutableStateFlow(MainUiState(serverUrl = authRepository.currentCredentials()?.serverUrl))
         val state: StateFlow<MainUiState> = _state.asStateFlow()
 
-        /** Major version of the connected Nextcloud, to warn about unsupported (< 33) servers. */
-        val serverMajorVersion: StateFlow<Int?> = themeRepository.serverMajorVersion
+        /** Server major and Assistant version of the connected server (null until known). */
+        val serverInfo: StateFlow<ServerInfo?> = capabilitiesRepository.serverInfo
 
         init {
             refresh()
@@ -78,7 +79,7 @@ class MainViewModel
                 runCatching { api.currentUser().ocs.data }
                     .onSuccess { user -> _state.update { it.copy(userDisplayName = user.displayName ?: user.id) } }
             }
-            viewModelScope.launch { themeRepository.refresh() }
+            viewModelScope.launch { capabilitiesRepository.refresh() }
         }
 
         fun select(typeId: String) {
@@ -107,7 +108,7 @@ class MainViewModel
 
         fun signOut(onDone: () -> Unit) {
             authRepository.signOut()
-            themeRepository.clear()
+            capabilitiesRepository.clear()
             onDone()
         }
     }

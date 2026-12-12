@@ -7,7 +7,7 @@ import com.zeitlerit.ncassistant.TestServer
 import com.zeitlerit.ncassistant.data.auth.AuthRepository
 import com.zeitlerit.ncassistant.data.auth.Credentials
 import com.zeitlerit.ncassistant.data.auth.SsoEvent
-import com.zeitlerit.ncassistant.data.repository.ThemeRepository
+import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.fakes.FakeCredentialStore
 import com.zeitlerit.ncassistant.fakes.FakeSsoAccountManager
 import com.zeitlerit.ncassistant.fakes.FakeSsoLoginManager
@@ -39,7 +39,7 @@ class LoginViewModelTest {
 
     private val credentialStore = FakeCredentialStore()
     private val server = TestServer()
-    private val themeRepository = ThemeRepository(server.api)
+    private val capabilitiesRepository = CapabilitiesRepository(server.api)
 
     @After
     fun tearDown() = server.close()
@@ -50,7 +50,7 @@ class LoginViewModelTest {
     private fun viewModel(): LoginViewModel =
         LoginViewModel(
             AuthRepository(credentialStore, ssoAccountManager),
-            themeRepository,
+            capabilitiesRepository,
             ssoLoginManager,
             androidx.lifecycle.SavedStateHandle(),
         )
@@ -107,7 +107,7 @@ class LoginViewModelTest {
             }
 
             assertEquals(credentials, credentialStore.load())
-            assertEquals("#112233", themeRepository.colors.value?.primaryHex)
+            assertEquals("#112233", capabilitiesRepository.colors.value?.primaryHex)
             assertEquals(LoginUiState.Success, viewModel.uiState)
             assertEquals(1, ssoLoginManager.consumeEventCallCount)
         }

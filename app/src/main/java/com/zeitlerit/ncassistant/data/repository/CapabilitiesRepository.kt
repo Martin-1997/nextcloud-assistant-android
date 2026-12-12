@@ -1,6 +1,8 @@
 package com.zeitlerit.ncassistant.data.repository
 
 import com.zeitlerit.ncassistant.data.api.AssistantApi
+import com.zeitlerit.ncassistant.domain.AppVersion
+import com.zeitlerit.ncassistant.domain.ServerInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,11 +16,8 @@ data class ServerThemeColors(
     val serverName: String? = null,
 )
 
-/** Oldest Nextcloud version the app supports (Assistant 3.x API). */
-const val MIN_NEXTCLOUD_VERSION = 33
-
 @Singleton
-class ThemeRepository
+class CapabilitiesRepository
     @Inject
     constructor(
         private val api: AssistantApi,
@@ -26,21 +25,36 @@ class ThemeRepository
         private val _colors = MutableStateFlow<ServerThemeColors?>(null)
         val colors: StateFlow<ServerThemeColors?> = _colors.asStateFlow()
 
-        /** Major Nextcloud version of the server, once known. */
-        private val _serverMajorVersion = MutableStateFlow<Int?>(null)
-        val serverMajorVersion: StateFlow<Int?> = _serverMajorVersion.asStateFlow()
+        /** Server major and Assistant version, once known: decides which features are shown. */
+        private val _serverInfo = MutableStateFlow<ServerInfo?>(null)
+        val serverInfo: StateFlow<ServerInfo?> = _serverInfo.asStateFlow()
 
-        /** Best-effort: on failure the static Nextcloud-blue fallback stays. */
+        /**
+         * Reads theming and the server / Assistant versions. Best-effort: on
+         * failure the static Nextcloud-blue fallback stays and features stay off.
+         */
         suspend fun refresh() {
             val data = runCatching { api.capabilities().ocs.data }.getOrNull() ?: return
-            _serverMajorVersion.value = data.version?.major
+            val assistant = data.capabilities.assistant
+            val assistantVersion = AppVersion.parse(assistant?.version)
+            update(
+                ServerInfo(
+                    serverMajor = data.version?.major,
+                    assistantVersion = assistantVersion,
+                    assistantEnabled = assistantVersion != null && assistant?.enabled != false,
+                ),
+            )
             val theming = data.capabilities.theming
             val primaryHex = theming?.color ?: return
             _colors.value = ServerThemeColors(primaryHex, theming.colorText ?: "#FFFFFF", theming.name)
         }
 
+        internal fun update(info: ServerInfo?) {
+            _serverInfo.value = info
+        }
+
         fun clear() {
             _colors.value = null
-            _serverMajorVersion.value = null
+            _serverInfo.value = null
         }
     }

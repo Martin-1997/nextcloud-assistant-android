@@ -39,6 +39,14 @@ data class Capabilities(
     val theming: ThemingCapability? = null,
     // Present on NC >= 30 when a TaskProcessing provider is installed.
     val taskprocessing: JsonElement? = null,
+    /** Assistant app: version (all users) and enabled state (logged-in user). */
+    val assistant: AssistantCapability? = null,
+)
+
+@Serializable
+data class AssistantCapability(
+    val version: String? = null,
+    val enabled: Boolean? = null,
 )
 
 @Serializable

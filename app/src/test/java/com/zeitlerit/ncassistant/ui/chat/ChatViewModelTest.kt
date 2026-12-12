@@ -3,8 +3,11 @@ package com.zeitlerit.ncassistant.ui.chat
 import androidx.lifecycle.viewModelScope
 import com.zeitlerit.ncassistant.TestServer
 import com.zeitlerit.ncassistant.UnconfinedMainRule
+import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.data.repository.ChatRepository
+import com.zeitlerit.ncassistant.domain.AppVersion
 import com.zeitlerit.ncassistant.domain.ChatRole
+import com.zeitlerit.ncassistant.domain.ServerInfo
 import com.zeitlerit.ncassistant.waitUntil
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -31,7 +34,11 @@ class ChatViewModelTest {
         server.close()
     }
 
-    private fun viewModel() = ChatViewModel(ChatRepository(server.api) { 1_700_000_000 }).also { viewModels += it }
+    private fun viewModel(info: ServerInfo? = null) =
+        ChatViewModel(
+            ChatRepository(server.api) { 1_700_000_000 },
+            CapabilitiesRepository(server.api).apply { update(info) },
+        ).also { viewModels += it }
 
     private fun message(
         id: Long,
@@ -164,6 +171,105 @@ class ChatViewModelTest {
                     .map { it.content },
             )
             assertFalse(vm.state.value.generating)
+        }
+
+    private val nc33 = ServerInfo(33, AppVersion(3, 5, 2))
+    private val nc35 = ServerInfo(35, AppVersion(4, 2, 0))
+
+    private fun enqueueRunningAnswer() {
+        server.enqueue("GET $chat/sessions", "[]")
+        server.enqueue("POST $chat/sessions", """{"session":{"id":5,"user_id":"u","title":null,"timestamp":1700000000}}""")
+        server.enqueue("PUT $chat/new_message", message(10, "human", "Hello"))
+        server.enqueue("GET $chat/generate", """{"taskId":77}""")
+        server.always(
+            "GET $chat/check_generation",
+            """{"task_status":2,"slow_pickup":false,"task_output":{"output":"Hel"}}""",
+            code = 417,
+        )
+    }
+
+    @Test
+    fun `on Assistant 4_2 the partial answer streams in and generation can be stopped`() =
+        runBlocking {
+            enqueueRunningAnswer()
+            server.enqueue("POST /ocs/v2.php/taskprocessing/tasks/77/cancel", TestServer.ocs("{}"))
+            val vm = viewModel(nc35)
+            waitUntil {
+                !vm.state.value.sessionsLoading &&
+                    vm.state.value.features
+                        .isNotEmpty()
+            }
+            vm.onInputChange("Hello")
+            vm.send()
+            waitUntil { vm.state.value.partialAnswer == "Hel" }
+            assertEquals(77L, vm.state.value.generationTaskId)
+
+            vm.cancelGeneration()
+            waitUntil { server.requestsTo("POST /ocs/v2.php/taskprocessing/tasks/77/cancel").isNotEmpty() }
+            assertFalse(vm.state.value.generating)
+            assertEquals(null, vm.state.value.partialAnswer)
+        }
+
+    @Test
+    fun `on Assistant 3_5 there is no streaming and no stop`() =
+        runBlocking {
+            enqueueRunningAnswer()
+            val vm = viewModel(nc33)
+            waitUntil {
+                !vm.state.value.sessionsLoading &&
+                    vm.state.value.features
+                        .isNotEmpty()
+            }
+            vm.onInputChange("Hello")
+            vm.send()
+            waitUntil { server.requestsTo("GET $chat/check_generation").size >= 2 }
+
+            assertEquals(null, vm.state.value.partialAnswer)
+            vm.cancelGeneration()
+            assertEquals(true, vm.state.value.generating)
+            assertEquals(emptyList<Any>(), server.requestsTo("POST /ocs/v2.php/taskprocessing/tasks/77/cancel"))
+        }
+
+    @Test
+    fun `bulk deletion is only offered on Assistant 4_1 and later`() =
+        runBlocking {
+            server.always("GET $chat/sessions", """[{"id":1,"title":"A","timestamp":1},{"id":2,"title":"B","timestamp":2}]""")
+            server.always("GET $chat/messages", "[]")
+            server.always("GET $chat/check_session", """{"messageTaskId":null,"titleTaskId":null,"sessionTitle":"B"}""")
+            server.enqueue("DELETE $chat/sessions", "[]")
+
+            val old = viewModel(nc33)
+            waitUntil {
+                old.state.value.sessions.size == 2 &&
+                    old.state.value.features
+                        .isNotEmpty()
+            }
+            old.toggleSessionSelection(
+                old.state.value.sessions
+                    .first(),
+            )
+            assertEquals(emptySet<Long>(), old.state.value.selectedSessionIds)
+
+            val vm = viewModel(nc35)
+            waitUntil {
+                vm.state.value.sessions.size == 2 &&
+                    vm.state.value.features
+                        .isNotEmpty()
+            }
+            vm.state.value.sessions
+                .forEach(vm::toggleSessionSelection)
+            vm.deleteSelectedSessions()
+            waitUntil {
+                vm.state.value.sessions
+                    .isEmpty()
+            }
+            val body =
+                server
+                    .requestsTo("DELETE $chat/sessions")
+                    .single()
+                    .body
+                    .readUtf8()
+            assertEquals("""{"sessionIds":[2,1]}""", body)
         }
 
     @Test

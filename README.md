@@ -26,8 +26,13 @@ All AI processing happens on your own Nextcloud server, using the providers your
 - Login like the Nextcloud Files app: **Login Flow v2** or **SSO with the Files app account**
 - Server theming color
 
-Requirements: Nextcloud 33+ with the Assistant app 3.x, and at least one TaskProcessing provider.
-Older servers get a warning banner.
+Requirements: a Nextcloud that is still in maintenance — **Nextcloud 33 to 35** — with the
+Assistant app, and at least one TaskProcessing provider. Older servers get a warning banner.
+
+The app reads the server major and the Assistant version after login and only shows what that
+pair supports (for example streaming, stopping a reply and deleting several conversations need
+Assistant 4.1 on Nextcloud 35). See [docs/compatibility.md](docs/compatibility.md) for the
+feature matrix.
 
 ## Architecture
 
@@ -54,12 +59,13 @@ Requires **JDK 21** (the Markdown renderer is compiled for Java 21, which the JV
 
 ### Local Nextcloud test instance
 
-`docker/` contains Nextcloud 33 with the Assistant app and a patched `testing` app that provides
-fake AI providers (text, chat, summary, headline, topics, reformulate, translate, image,
-speech-to-text), so no real LLM is needed.
+`docker/` runs one of the maintained Nextcloud majors (`NC_VERSION`, default 35) with the
+Assistant app and a patched `testing` app that provides fake AI providers (text, chat, summary,
+headline, topics, reformulate, translate, image, speech-to-text), so no real LLM is needed.
+The testing app is vendored per major by `docker/vendor-testing-app.sh`.
 
 ```bash
-docker compose -f docker/docker-compose.yml up -d --wait
+NC_VERSION=33 docker compose -f docker/docker-compose.yml up -d --wait   # 33, 34 or 35
 # http://localhost:18081 (emulator: http://10.0.2.2:18081)
 # users: admin/admin, testuser/Assistant-Test-2026!
 
@@ -80,8 +86,8 @@ SCREENSHOTS=true ./gradlew testDebugUnitTest --tests '*ScreenshotTest*'
 ### CI
 
 `.github/workflows/ci.yml` runs on every push and PR:
-lint/detekt/Android lint, unit + Robolectric tests, live API tests against Nextcloud 33 in Docker,
-and instrumented end-to-end tests on an emulator against the same Docker instance.
+lint/detekt/Android lint, unit + Robolectric tests, live API tests against Nextcloud 33, 34 and 35 in Docker,
+and instrumented end-to-end tests on an emulator against each of those versions.
 
 ## Versioning & releases
 

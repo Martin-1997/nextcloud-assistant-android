@@ -9,10 +9,13 @@ import com.zeitlerit.ncassistant.data.local.LocalFile
 import com.zeitlerit.ncassistant.data.local.LocalFileAccess
 import com.zeitlerit.ncassistant.data.local.LocalFiles
 import com.zeitlerit.ncassistant.data.local.VoiceRecorder
+import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.data.repository.TaskRepository
+import com.zeitlerit.ncassistant.domain.Feature
 import com.zeitlerit.ncassistant.domain.FieldValue
 import com.zeitlerit.ncassistant.domain.Task
 import com.zeitlerit.ncassistant.domain.TaskForm
+import com.zeitlerit.ncassistant.domain.TaskStatus
 import com.zeitlerit.ncassistant.domain.TaskType
 import com.zeitlerit.ncassistant.domain.UploadedFile
 import com.zeitlerit.ncassistant.ui.common.UiText
@@ -45,6 +48,8 @@ data class TaskUiState(
     val notifyRequested: Boolean = false,
     /** Polling the running task failed; progress is no longer being tracked. */
     val pollError: String? = null,
+    /** Queue position while the current task waits to be picked up (NC 35+ / Assistant 4.1+). */
+    val queuePosition: Int? = null,
 )
 
 /** One-off UI events. */
@@ -67,6 +72,7 @@ class TaskViewModel
         private val repository: TaskRepository,
         private val localFiles: LocalFileAccess,
         private val recorder: VoiceRecorder,
+        private val capabilities: CapabilitiesRepository,
     ) : ViewModel() {
         private val _state = MutableStateFlow(TaskUiState())
         val state: StateFlow<TaskUiState> = _state.asStateFlow()
@@ -242,7 +248,23 @@ class TaskViewModel
                             if (e is CancellationException) throw e
                             _state.update { s -> if (s.currentTask?.id == taskId) s.copy(pollError = e.userMessage()) else s }
                         }.collect { task ->
-                            _state.update { s -> if (s.currentTask?.id == taskId) s.copy(currentTask = task) else s }
+                            val position =
+                                if (task.status == TaskStatus.Scheduled &&
+                                    capabilities.serverInfo.value?.supports(Feature.TaskQueuePosition) == true
+                                ) {
+                                    repository.queuePosition(taskId)
+                                } else {
+                                    null
+                                }
+                            _state.update { s ->
+                                if (s.currentTask?.id ==
+                                    taskId
+                                ) {
+                                    s.copy(currentTask = task, queuePosition = position)
+                                } else {
+                                    s
+                                }
+                            }
                             if (task.status.isFinished) loadHistory()
                         }
                 }

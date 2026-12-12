@@ -10,7 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import com.zeitlerit.ncassistant.data.auth.AuthRepository
 import com.zeitlerit.ncassistant.data.auth.NextcloudSsoManager
-import com.zeitlerit.ncassistant.data.repository.ThemeRepository
+import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.ui.navigation.AppNavHost
 import com.zeitlerit.ncassistant.ui.theme.AssistantTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
     lateinit var authRepository: AuthRepository
 
     @Inject
-    lateinit var themeRepository: ThemeRepository
+    lateinit var capabilitiesRepository: CapabilitiesRepository
 
     @Inject
     lateinit var ssoManager: NextcloudSsoManager
@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
         val isLoggedIn = authRepository.currentCredentials() != null
         setContent {
-            val serverColors by themeRepository.colors.collectAsState()
+            val serverColors by capabilitiesRepository.colors.collectAsState()
             val shared by sharedText
             AssistantTheme(serverColors = serverColors) {
                 AppNavHost(

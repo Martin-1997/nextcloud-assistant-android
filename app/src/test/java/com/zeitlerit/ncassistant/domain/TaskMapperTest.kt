@@ -10,7 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Parses responses captured from a real Nextcloud 32 + Assistant 2.14 instance. */
+/** Parses responses captured from a real Nextcloud 33 + Assistant 3.5 instance (task types) and earlier captures. */
 class TaskMapperTest {
     private val types =
         AppJson
