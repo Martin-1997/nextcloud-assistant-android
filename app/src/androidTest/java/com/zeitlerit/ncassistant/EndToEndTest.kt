@@ -93,9 +93,9 @@ class EndToEndTest {
         composeRule.onNodeWithTag("chat-input").performTextInput("Hello from Android")
         composeRule.onNodeWithTag("chat-send").performClick()
         // NC 33's fake chat provider echoes the input in a Markdown list.
-        composeRule.waitUntilAtLeastOneExists(hasTestTag("message-assistant"), TIMEOUT)
+        // The bubble (long-press target) merges its text, so match on the bubble itself.
         composeRule.waitUntilAtLeastOneExists(
-            hasText("Hello from Android", substring = true) and hasAnyAncestor(hasTestTag("markdown")),
+            hasTestTag("message-assistant") and hasText("Hello from Android", substring = true),
             TIMEOUT,
         )
     }
