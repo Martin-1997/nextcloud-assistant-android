@@ -1,0 +1,49 @@
+# Dependency updates. Minor/patch bumps are grouped into one PR per ecosystem
+# to keep the noise down; major updates get their own PRs.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "build(deps)"
+    groups:
+      androidx-compose:
+        patterns: ["androidx.compose*", "androidx.activity*", "androidx.navigation*", "androidx.lifecycle*"]
+        update-types: [minor, patch]
+      kotlin-and-build:
+        patterns: ["org.jetbrains.kotlin*", "com.google.devtools.ksp*", "com.android.*", "com.google.dagger*", "androidx.hilt*"]
+        update-types: [minor, patch]
+      test:
+        patterns: ["junit*", "org.robolectric*", "app.cash.turbine*", "com.squareup.okhttp3:mockwebserver*", "androidx.test*", "org.jetbrains.kotlinx:kotlinx-coroutines-test*"]
+        update-types: [minor, patch]
+      others:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Nextcloud test instance (docker/docker-compose.yml). Only patch/minor:
+  # the major version is pinned on purpose (minimum supported Nextcloud).
+  - package-ecosystem: docker-compose
+    directory: /docker
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "test(deps)"
+    ignore:
+      - dependency-name: "nextcloud"
+        update-types: ["version-update:semver-major"]
