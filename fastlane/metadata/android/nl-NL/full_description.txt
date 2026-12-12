@@ -1,0 +1,19 @@
+Een onofficiële Android-client voor de app <b>Nextcloud Assistant</b>. Alle AI-functies draaien op je eigen Nextcloud-server, met de AI-providers die je beheerder heeft ingesteld (lokale modellen of externe diensten).
+
+<b>Functies</b>
+<ul>
+<li>Chat met AI: gesprekken met geschiedenis, antwoorden opnieuw genereren, gesprekken hernoemen en verwijderen, automatische titels, opgemaakte antwoorden (Markdown)</li>
+<li>Geheugen: laat de assistent een gesprek onthouden en meenemen in nieuwe gesprekken</li>
+<li>Acties die de Context Agent voorstelt bevestigen of weigeren</li>
+<li>Taaktypen gegroepeerd per categorie, met de AI-provider die ze verwerkt</li>
+<li>Alle taaktypen van je server: tekst genereren, samenvatten, kop, onderwerpen, herformuleren, vertalen, contextueel schrijven, afbeeldingen en stickers genereren, spraak naar tekst en meer</li>
+<li>Formulieren worden opgebouwd uit de beschrijving van de server, dus nieuwe taaktypen werken zonder app-update</li>
+<li>Bestanden en afbeeldingen uploaden, audio opnemen of tekst uit documenten importeren</li>
+<li>Resultaten kopiëren, delen, openen en opslaan in Nextcloud, of deellinks maken</li>
+<li>Takengeschiedenis per type, met annuleren en "melding sturen als het klaar is"</li>
+<li>Tekst vanuit elke app met de assistent delen</li>
+<li>Inloggen zoals in de Nextcloud Bestanden-app: Login Flow v2 in de browser of het account van de Bestanden-app (SSO)</li>
+<li>Gebruikt de themakleur van je server</li>
+</ul>
+
+Vereist een onderhouden Nextcloud-versie (33 tot en met 35) met de Assistant-app en minstens één AI-provider.

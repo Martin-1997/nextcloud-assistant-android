@@ -1,0 +1,19 @@
+Un cliente Android no oficial para la app <b>Nextcloud Assistant</b>. Todas las funciones de IA se ejecutan en tu propio servidor Nextcloud, con los proveedores de IA que haya configurado tu administrador (modelos locales o servicios externos).
+
+<b>Funciones</b>
+<ul>
+<li>Chatea con IA: conversaciones con historial, regenerar respuestas, renombrar y eliminar conversaciones, títulos automáticos, respuestas con formato (Markdown)</li>
+<li>Memoria: el asistente puede recordar una conversación y tenerla en cuenta en las nuevas</li>
+<li>Confirma o rechaza las acciones propuestas por el Context Agent</li>
+<li>Tipos de tareas agrupados por categoría, indicando qué proveedor de IA los procesa</li>
+<li>Todos los tipos de tareas de tu servidor: generar texto, resumir, titular, temas, reformular, traducir, redacción contextual, generación de imágenes y stickers, transcripción de audio y más</li>
+<li>Los formularios se crean a partir de la descripción del servidor, así que los nuevos tipos de tareas funcionan sin actualizar la app</li>
+<li>Sube archivos e imágenes, graba audio o importa texto de documentos</li>
+<li>Copia, comparte, abre y guarda resultados en Nextcloud, o crea enlaces compartidos</li>
+<li>Historial de tareas por tipo, con cancelar y «notificarme cuando esté listo»</li>
+<li>Comparte texto desde cualquier app con el asistente</li>
+<li>Inicio de sesión como en la app Nextcloud Archivos: Login Flow v2 en el navegador o la cuenta de la app Archivos (SSO)</li>
+<li>Usa el color del tema de tu servidor</li>
+</ul>
+
+Requiere una versión mantenida de Nextcloud (33 a 35) con la app Assistant y al menos un proveedor de IA.
