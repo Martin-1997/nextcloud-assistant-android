@@ -8,7 +8,6 @@ import com.zeitlerit.ncassistant.domain.Task
 import com.zeitlerit.ncassistant.domain.TaskType
 import com.zeitlerit.ncassistant.domain.sortedForDisplay
 import com.zeitlerit.ncassistant.domain.toDomain
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.JsonElement
@@ -32,6 +31,7 @@ class TaskRepository
     @Inject
     constructor(
         private val api: AssistantApi,
+        private val foreground: AppForeground = AppForeground.Always,
     ) {
         suspend fun taskTypes(): List<TaskType> =
             api
@@ -65,17 +65,22 @@ class TaskRepository
                 .ocs.data.task
                 .toDomain()
 
-        /** Emits the task until it reaches a final status. */
+        /**
+         * Emits the task until it reaches a final status. Polls back off while the
+         * task's status and progress stay the same, and pause while the app is in
+         * the background (the server can send a notification instead).
+         */
         fun observe(
             id: Long,
             intervalMillis: Long = POLL_INTERVAL_MS,
         ): Flow<Task> =
             flow {
+                val pollDelay = PollDelay(intervalMillis)
                 while (true) {
                     val task = task(id)
                     emit(task)
                     if (task.status.isFinished) break
-                    delay(intervalMillis)
+                    foreground.awaitNextPoll(pollDelay, task.status to task.progress)
                 }
             }
 
