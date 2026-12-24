@@ -8,6 +8,7 @@
     <string name="login_continue">Inloggen</string>
     <string name="login_waiting_for_browser">Rond het inloggen af in je browser…</string>
     <string name="login_session_expired">Je sessie is beëindigd: het app-wachtwoord is ingetrokken of het account is verwijderd. Log opnieuw in.</string>
+    <string name="share_unsupported_file">Geen enkele taak op deze server kan dit bestand verwerken</string>
     <string name="common_retry">Opnieuw</string>
     <string name="about_title">Over</string>
     <string name="about_version">Versie %1$s (%2$d)</string>

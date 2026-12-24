@@ -8,6 +8,7 @@ import androidx.navigation.compose.rememberNavController
 import com.zeitlerit.ncassistant.ui.about.AboutScreen
 import com.zeitlerit.ncassistant.ui.login.LoginScreen
 import com.zeitlerit.ncassistant.ui.main.MainScreen
+import com.zeitlerit.ncassistant.ui.share.SharedContent
 
 object Routes {
     const val LOGIN = "login"
@@ -20,8 +21,8 @@ fun AppNavHost(
     isLoggedIn: Boolean,
     sessionExpired: Boolean,
     onLoggedIn: () -> Unit,
-    sharedText: String?,
-    onSharedTextConsumed: () -> Unit,
+    shared: SharedContent?,
+    onSharedConsumed: () -> Unit,
 ) {
     val navController = rememberNavController()
     // The server rejected the stored credentials and the session was ended (see SessionMonitor).
@@ -42,8 +43,8 @@ fun AppNavHost(
         }
         composable(Routes.MAIN) {
             MainScreen(
-                sharedText = sharedText,
-                onSharedTextConsumed = onSharedTextConsumed,
+                shared = shared,
+                onSharedConsumed = onSharedConsumed,
                 onOpenAbout = { navController.navigate(Routes.ABOUT) },
                 onSignedOut = {
                     navController.navigate(Routes.LOGIN) { popUpTo(Routes.MAIN) { inclusive = true } }
