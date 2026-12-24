@@ -10,6 +10,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.mockwebserver.MockResponse
+import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -193,4 +195,61 @@ class TaskRepositoryTest {
         assertEquals("ä.png", parseContentDispositionFileName("attachment; filename*=UTF-8''%C3%A4.png"))
         assertNull(parseContentDispositionFileName(null))
     }
+
+    @Test
+    fun `an upload of unknown size is streamed chunked`() =
+        runBlocking {
+            server.enqueue("POST /ocs/v2.php/apps/assistant/api/v1/input-file", TestServer.fixture("input_file.json"))
+            val content = ByteArray(300_000) { (it % 251).toByte() }
+            var opened = 0
+
+            val id =
+                repository.uploadInputFile("big.bin", "application/octet-stream", size = null) {
+                    opened++
+                    content.inputStream()
+                }
+
+            assertEquals(161L, id)
+            assertEquals(1, opened)
+            val request = server.requests.single()
+            assertEquals("chunked", request.getHeader("Transfer-Encoding"))
+            val body = request.body.readByteArray()
+            assertTrue(body.size > content.size)
+            assertTrue("the file content is in the multipart body", body.indexOf(content) >= 0)
+        }
+
+    @Test
+    fun `a download is handed over as a stream with its name and type`() =
+        runBlocking {
+            val content = ByteArray(200_000) { (it % 7).toByte() }
+            server.enqueueRaw(
+                "GET /ocs/v2.php/apps/assistant/api/v1/task/3/output-file/157/download",
+                MockResponse()
+                    .setHeader("Content-Type", "image/png")
+                    .setHeader("Content-Disposition", "attachment; filename=\"result.png\"")
+                    .setBody(Buffer().write(content)),
+            )
+
+            val (name, type, bytes) =
+                repository.downloadOutputFile(3, 157) { Triple(it.fileName, it.mimeType, it.content.readBytes()) }
+
+            assertEquals("result.png", name)
+            assertEquals("image/png", type)
+            assertTrue(content.contentEquals(bytes))
+        }
+
+    @Test
+    fun `a failed download throws instead of handing over the error page`() =
+        runBlocking {
+            server.enqueue("GET /ocs/v2.php/apps/assistant/api/v1/task/3/output-file/157/download", """{"error":"Not found"}""", 404)
+            try {
+                repository.downloadOutputFile(3, 157) { fail("must not be called") }
+                fail("expected an exception")
+            } catch (e: ApiException) {
+                assertEquals(404, e.code)
+            }
+        }
 }
+
+private fun ByteArray.indexOf(other: ByteArray): Int =
+    (0..size - other.size).firstOrNull { start -> other.indices.all { this[start + it] == other[it] } } ?: -1

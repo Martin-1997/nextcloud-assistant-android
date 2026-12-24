@@ -17,8 +17,15 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
+import okio.buffer
+import okio.sink
+import okio.source
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -70,7 +77,8 @@ class SsoNetworkClient
 
         fun execute(request: Request): Response =
             try {
-                buildSsoResponse(request, currentApi().performNetworkRequestV2(buildNextcloudRequest(request)))
+                val spoolDir = File(context.cacheDir, "tmp")
+                buildSsoResponse(request, currentApi().performNetworkRequestV2(buildNextcloudRequest(request, spoolDir)))
             } catch (e: NextcloudHttpRequestFailedException) {
                 buildSsoErrorResponse(request, e.statusCode, e.message)
             } catch (
@@ -114,8 +122,14 @@ internal fun ssoFailureStatus(e: Exception): Int =
  * library's own Retrofit integration, NextcloudRetrofitServiceMethod,
  * does the same: it builds `url` from just the path and passes @Query
  * parameters separately).
+ *
+ * A binary body (uploads) is spooled to a temporary file in [spoolDir] rather
+ * than held in memory, and the file is deleted once the relay has read it.
  */
-internal fun buildNextcloudRequest(request: Request): NextcloudRequest {
+internal fun buildNextcloudRequest(
+    request: Request,
+    spoolDir: File? = null,
+): NextcloudRequest {
     val queryParams =
         (0 until request.url.querySize).map { i ->
             QueryParam(request.url.queryParameterName(i), request.url.queryParameterValue(i) ?: "")
@@ -129,7 +143,7 @@ internal fun buildNextcloudRequest(request: Request): NextcloudRequest {
             .setHeader(request.headers.toMultimap())
     // Multipart uploads are binary: a String body would corrupt them.
     if (request.hasBinaryBody()) {
-        builder.setRequestBodyAsStream(request.bodyAsStream())
+        builder.setRequestBodyAsStream(request.bodyAsStream(spoolDir))
     } else {
         request.bodyAsUtf8String()?.let(builder::setRequestBody)
     }
@@ -154,8 +168,13 @@ internal fun buildSsoResponse(
         .code(HTTP_OK)
         .message("OK")
         .headers(headers)
-        .body(result.body.readBytes().toResponseBody(contentType))
-        .build()
+        // Streamed: a large download is never held in memory as a whole.
+        .body(
+            result.body
+                .source()
+                .buffer()
+                .asResponseBody(contentType),
+        ).build()
 }
 
 /** Pure failure-path mapping — see [buildNextcloudRequest]'s kdoc for why
@@ -179,10 +198,31 @@ internal fun Request.hasBinaryBody(): Boolean {
     return type.type == "multipart" || type.type == "image" || type.type == "audio" || type.subtype == "octet-stream"
 }
 
-private fun Request.bodyAsStream(): java.io.InputStream {
-    val buffer = Buffer()
-    body?.writeTo(buffer)
-    return buffer.inputStream()
+private fun Request.bodyAsStream(spoolDir: File?): InputStream {
+    spoolDir?.mkdirs()
+    val file = File.createTempFile("sso-upload-", ".tmp", spoolDir)
+    try {
+        file.sink().buffer().use { sink -> body?.writeTo(sink) }
+    } catch (
+        @Suppress("TooGenericExceptionCaught") e: Exception,
+    ) {
+        file.delete()
+        throw e
+    }
+    return DeleteOnCloseInputStream(file)
+}
+
+/** Reads [file] and deletes it when closed (the relay closes it after sending). */
+private class DeleteOnCloseInputStream(
+    private val file: File,
+) : FileInputStream(file) {
+    override fun close() {
+        try {
+            super.close()
+        } finally {
+            file.delete()
+        }
+    }
 }
 
 private fun Request.bodyAsUtf8String(): String? {

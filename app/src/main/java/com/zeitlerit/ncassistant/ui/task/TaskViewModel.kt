@@ -197,7 +197,7 @@ class TaskViewModel
         }
 
         private suspend fun upload(file: LocalFile): UploadedFile =
-            UploadedFile(repository.uploadInputFile(file.name, file.mimeType, file.bytes), file.name)
+            UploadedFile(repository.uploadInputFile(file.name, file.mimeType, file.size, file.open), file.name)
 
         private fun appendFiles(
             key: String,
@@ -380,12 +380,14 @@ class TaskViewModel
         ) {
             viewModelScope.launch {
                 runCatching {
-                    val file = repository.downloadOutputFile(taskId, fileId)
-                    // The server sends e.g. "3-157" without an extension; viewers need one.
-                    val base = file.fileName ?: "assistant-$taskId-$fileId"
-                    val name = if ('.' in base) base else base + extensionFor(file.mimeType)
-                    val mime = file.mimeType ?: LocalFiles.mimeTypeFor(name)
-                    TaskEvent.OpenFile(localFiles.cache(name, file.bytes), mime, share)
+                    repository.downloadOutputFile(taskId, fileId) { file ->
+                        // The server sends e.g. "3-157" without an extension; viewers need one.
+                        val base = file.fileName ?: "assistant-$taskId-$fileId"
+                        val name = if ('.' in base) base else base + extensionFor(file.mimeType)
+                        val mime = file.mimeType ?: LocalFiles.mimeTypeFor(name)
+                        // Streamed straight into the cache file.
+                        TaskEvent.OpenFile(localFiles.cache(name, file.content), mime, share)
+                    }
                 }.onSuccess { _events.emit(it) }
                     .onFailure { emit(it.userMessage()) }
             }

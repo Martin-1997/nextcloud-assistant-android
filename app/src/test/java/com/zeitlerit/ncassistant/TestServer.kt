@@ -44,6 +44,14 @@ class TestServer : AutoCloseable {
         routes.getOrPut(route) { ConcurrentLinkedQueue() } += json(body, code)
     }
 
+    /** Queues a one-shot response with custom headers or a binary body. */
+    fun enqueueRaw(
+        route: String,
+        response: MockResponse,
+    ) {
+        routes.getOrPut(route) { ConcurrentLinkedQueue() } += response
+    }
+
     /** Response used whenever the route has nothing queued. */
     fun always(
         route: String,
