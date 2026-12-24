@@ -1,6 +1,7 @@
 package com.zeitlerit.ncassistant.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -17,15 +18,27 @@ object Routes {
 @Composable
 fun AppNavHost(
     isLoggedIn: Boolean,
+    sessionExpired: Boolean,
+    onLoggedIn: () -> Unit,
     sharedText: String?,
     onSharedTextConsumed: () -> Unit,
 ) {
     val navController = rememberNavController()
+    // The server rejected the stored credentials and the session was ended (see SessionMonitor).
+    LaunchedEffect(sessionExpired) {
+        if (sessionExpired && navController.currentDestination?.route != Routes.LOGIN) {
+            navController.navigate(Routes.LOGIN) { popUpTo(navController.graph.id) { inclusive = true } }
+        }
+    }
     NavHost(navController = navController, startDestination = if (isLoggedIn) Routes.MAIN else Routes.LOGIN) {
         composable(Routes.LOGIN) {
-            LoginScreen(onLoginSuccess = {
-                navController.navigate(Routes.MAIN) { popUpTo(Routes.LOGIN) { inclusive = true } }
-            })
+            LoginScreen(
+                sessionExpired = sessionExpired,
+                onLoginSuccess = {
+                    onLoggedIn()
+                    navController.navigate(Routes.MAIN) { popUpTo(Routes.LOGIN) { inclusive = true } }
+                },
+            )
         }
         composable(Routes.MAIN) {
             MainScreen(

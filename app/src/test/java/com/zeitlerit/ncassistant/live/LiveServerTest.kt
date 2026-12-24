@@ -55,7 +55,7 @@ class LiveServerTest {
             val credentials = Credentials(serverUrl, System.getenv("NC_TEST_USER")!!, appPassword())
             val store: CredentialStorage = FakeCredentialStore().apply { save(credentials) }
             // SsoNetworkClient is never used for Basic-auth credentials.
-            val interceptor = AuthInterceptor(store, SsoNetworkClient(android.content.ContextWrapper(null)))
+            val interceptor = AuthInterceptor(store, SsoNetworkClient(android.content.ContextWrapper(null))) {}
             api =
                 buildRetrofit(
                     PLACEHOLDER_BASE_URL,

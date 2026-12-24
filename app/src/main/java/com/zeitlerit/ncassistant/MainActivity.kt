@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import com.zeitlerit.ncassistant.data.auth.AuthRepository
 import com.zeitlerit.ncassistant.data.auth.NextcloudSsoManager
+import com.zeitlerit.ncassistant.data.auth.SessionMonitor
 import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.ui.navigation.AppNavHost
 import com.zeitlerit.ncassistant.ui.theme.AssistantTheme
@@ -26,6 +27,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var ssoManager: NextcloudSsoManager
+
+    @Inject
+    lateinit var sessionMonitor: SessionMonitor
 
     /** Text shared into the app ("Share → Nextcloud Assistant"). */
     private val sharedText = mutableStateOf<String?>(null)
@@ -61,10 +65,13 @@ class MainActivity : ComponentActivity() {
         val isLoggedIn = authRepository.currentCredentials() != null
         setContent {
             val serverColors by capabilitiesRepository.colors.collectAsState()
+            val sessionExpired by sessionMonitor.expired.collectAsState()
             val shared by sharedText
             AssistantTheme(serverColors = serverColors) {
                 AppNavHost(
                     isLoggedIn = isLoggedIn,
+                    sessionExpired = sessionExpired,
+                    onLoggedIn = sessionMonitor::acknowledge,
                     sharedText = shared,
                     onSharedTextConsumed = { sharedText.value = null },
                 )

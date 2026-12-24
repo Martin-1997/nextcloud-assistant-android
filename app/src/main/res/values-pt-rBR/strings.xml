@@ -7,6 +7,7 @@
     <string name="login_server_url_label">Endereço do servidor</string>
     <string name="login_continue">Entrar</string>
     <string name="login_waiting_for_browser">Conclua o login no seu navegador…</string>
+    <string name="login_session_expired">Sua sessão foi encerrada: a senha do aplicativo foi revogada ou a conta foi removida. Faça login novamente.</string>
     <string name="common_retry">Tentar novamente</string>
     <string name="about_title">Sobre</string>
     <string name="about_version">Versão %1$s (%2$d)</string>
