@@ -11,12 +11,18 @@ class FakeLocalFiles(
 ) : LocalFileAccess {
     override suspend fun read(uri: Uri): LocalFile = files[uri] ?: error("no file for $uri")
 
-    override suspend fun readFile(file: File): LocalFile = LocalFile(file.name, null, file.readBytes())
+    override suspend fun readFile(file: File): LocalFile = LocalFile(file.name, null, file.length()) { file.inputStream() }
+
+    /** What [cache] received, by file name. */
+    val cached = mutableMapOf<String, ByteArray>()
 
     override suspend fun cache(
         fileName: String,
-        bytes: ByteArray,
-    ): Uri = Uri.EMPTY
+        content: java.io.InputStream,
+    ): Uri {
+        cached[fileName] = content.readBytes()
+        return Uri.EMPTY
+    }
 }
 
 class FakeVoiceRecorder : VoiceRecorder {

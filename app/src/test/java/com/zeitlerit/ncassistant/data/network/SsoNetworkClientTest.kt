@@ -10,6 +10,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import okhttp3.Request as OkHttpRequest
@@ -145,4 +146,43 @@ class SsoNetworkClientTest {
         gone.forEach { assertEquals(401, ssoFailureStatus(it)) }
         assertEquals(502, ssoFailureStatus(IllegalStateException("service not responding")))
     }
+
+    @Test
+    fun `a binary body is spooled to a temporary file that is deleted once read`() {
+        val spoolDir = createTempDir()
+        try {
+            val content = ByteArray(100_000) { (it % 13).toByte() }
+            val request =
+                OkHttpRequest
+                    .Builder()
+                    .url("https://dynamic.invalid/ocs/v2.php/apps/assistant/api/v1/input-file")
+                    .post(content.toRequestBody("application/octet-stream".toMediaType()))
+                    .build()
+
+            val stream = buildNextcloudRequest(request, spoolDir).bodyAsStream
+            assertEquals(1, spoolDir.listFiles()!!.size)
+
+            val sent = stream.use { it.readBytes() }
+
+            assertTrue(content.contentEquals(sent))
+            assertEquals("deleted after the relay read it", 0, spoolDir.listFiles()!!.size)
+        } finally {
+            spoolDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a successful SSO response body is streamed`() {
+        val content = ByteArray(100_000) { (it % 5).toByte() }
+        val result =
+            com.nextcloud.android.sso.api
+                .Response(ByteArrayInputStream(content), arrayListOf())
+        val response = buildSsoResponse(OkHttpRequest.Builder().url("https://dynamic.invalid/x").build(), result)
+        assertTrue(content.contentEquals(response.body.bytes()))
+    }
 }
+
+private fun createTempDir(): java.io.File =
+    java.nio.file.Files
+        .createTempDirectory("sso-spool")
+        .toFile()

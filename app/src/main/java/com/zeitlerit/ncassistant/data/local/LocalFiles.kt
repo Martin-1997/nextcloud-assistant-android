@@ -9,14 +9,26 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.InputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * A local file to upload. Its content is read through [open] while it is sent,
+ * so large files never have to fit into memory.
+ */
 class LocalFile(
     val name: String,
     val mimeType: String?,
-    val bytes: ByteArray,
-)
+    /** Size in bytes, if known. */
+    val size: Long?,
+    /** Opens the content; may be called more than once (e.g. when a request is retried). */
+    val open: () -> InputStream,
+) {
+    /** A file whose content is already in memory (small files, tests). */
+    constructor(name: String, mimeType: String?, bytes: ByteArray) :
+        this(name, mimeType, bytes.size.toLong(), { bytes.inputStream() })
+}
 
 /** Local file access needed by the task screen (interface so tests can fake it). */
 interface LocalFileAccess {
@@ -24,10 +36,10 @@ interface LocalFileAccess {
 
     suspend fun readFile(file: File): LocalFile
 
-    /** Writes [bytes] to the shared cache and returns a content URI other apps can read. */
+    /** Copies [content] to the shared cache and returns a content URI other apps can read. */
     suspend fun cache(
         fileName: String,
-        bytes: ByteArray,
+        content: InputStream,
     ): Uri
 }
 
@@ -66,17 +78,25 @@ class LocalFiles
         override suspend fun read(uri: Uri): LocalFile =
             withContext(Dispatchers.IO) {
                 val resolver = context.contentResolver
-                val name =
-                    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                        if (cursor.moveToFirst()) cursor.getString(0) else null
-                    } ?: uri.lastPathSegment ?: "file"
-                val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Cannot read $uri")
-                LocalFile(name, resolver.getType(uri), bytes)
+                var name: String? = null
+                var size: Long? = null
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        name = cursor.getString(0)
+                        // Providers may not know the size; then the upload is sent without a length.
+                        size = if (cursor.isNull(1)) null else cursor.getLong(1).takeIf { it > 0 }
+                    }
+                }
+                // Fail now, not halfway through the upload, if the file can't be read.
+                resolver.openInputStream(uri)?.close() ?: error("Cannot read $uri")
+                LocalFile(name ?: uri.lastPathSegment ?: "file", resolver.getType(uri), size) {
+                    resolver.openInputStream(uri) ?: error("Cannot read $uri")
+                }
             }
 
         override suspend fun readFile(file: File): LocalFile =
             withContext(Dispatchers.IO) {
-                LocalFile(file.name, mimeTypeFor(file.name), file.readBytes())
+                LocalFile(file.name, mimeTypeFor(file.name), file.length()) { file.inputStream() }
             }
 
         /** Directory for audio recordings and other temporary files. */
@@ -97,12 +117,20 @@ class LocalFiles
 
         override suspend fun cache(
             fileName: String,
-            bytes: ByteArray,
+            content: InputStream,
         ): Uri =
             withContext(Dispatchers.IO) {
                 val dir = File(context.cacheDir, SHARED_DIR).apply { mkdirs() }
                 val file = File(dir, fileName.replace(Regex("[/\\\\]"), "_"))
-                file.writeBytes(bytes)
+                try {
+                    file.outputStream().use { content.copyTo(it) }
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") e: Exception,
+                ) {
+                    // No half-written file for other apps to open.
+                    file.delete()
+                    throw e
+                }
                 FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             }
 

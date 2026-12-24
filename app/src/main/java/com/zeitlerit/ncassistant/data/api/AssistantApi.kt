@@ -35,6 +35,7 @@ import retrofit2.http.PUT
 import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Streaming
 
 private const val OCS = "ocs/v2.php"
 private const val ASSISTANT = "$OCS/apps/assistant/api/v1"
@@ -121,6 +122,7 @@ interface AssistantApi {
         @Query("fileId") fileId: Long,
     ): OcsEnvelope<ParsedTextData>
 
+    @Streaming
     @GET("$ASSISTANT/file/{fileId}/display")
     suspend fun displayUserFile(
         @Path("fileId") fileId: Long,
@@ -134,6 +136,7 @@ interface AssistantApi {
         @Query("y") height: Int = 512,
     ): Response<ResponseBody>
 
+    @Streaming
     @GET("$ASSISTANT/task/{taskId}/output-file/{fileId}/download")
     suspend fun outputFileDownload(
         @Path("taskId") taskId: Long,

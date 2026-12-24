@@ -2,26 +2,34 @@ package com.zeitlerit.ncassistant.data.repository
 
 import com.zeitlerit.ncassistant.data.api.ApiException
 import com.zeitlerit.ncassistant.data.api.AssistantApi
+import com.zeitlerit.ncassistant.data.api.InputStreamRequestBody
 import com.zeitlerit.ncassistant.data.api.dto.ScheduleTaskRequest
 import com.zeitlerit.ncassistant.data.api.requireSuccess
 import com.zeitlerit.ncassistant.domain.Task
 import com.zeitlerit.ncassistant.domain.TaskType
 import com.zeitlerit.ncassistant.domain.sortedForDisplay
 import com.zeitlerit.ncassistant.domain.toDomain
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.ResponseBody
+import retrofit2.Response
+import java.io.InputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** A downloaded file: raw bytes plus what the server said about them. */
+/**
+ * A file being downloaded: its content as a stream (read it inside the callback
+ * that received it; it is closed afterwards) plus what the server said about it.
+ */
 class DownloadedFile(
-    val bytes: ByteArray,
+    val content: InputStream,
     val mimeType: String?,
     val fileName: String?,
 )
@@ -110,22 +118,32 @@ class TaskRepository
             api.notifyWhenReady(id).requireSuccess()
         }
 
-        /** Uploads a local file into the user's Assistant folder; returns its file ID. */
+        /**
+         * Uploads a local file into the user's Assistant folder; returns its file ID.
+         * The content is streamed from [open] while it is sent.
+         */
         suspend fun uploadInputFile(
             fileName: String,
             mimeType: String?,
-            bytes: ByteArray,
+            size: Long?,
+            open: () -> InputStream,
         ): Long {
             val part =
                 MultipartBody.Part.createFormData(
                     "data",
                     fileName,
-                    bytes.toRequestBody(mimeType?.toMediaTypeOrNull()),
+                    InputStreamRequestBody(mimeType?.toMediaTypeOrNull(), size, open),
                 )
             return api
                 .uploadInputFile(fileName, part)
                 .ocs.data.fileId
         }
+
+        suspend fun uploadInputFile(
+            fileName: String,
+            mimeType: String?,
+            bytes: ByteArray,
+        ): Long = uploadInputFile(fileName, mimeType, bytes.size.toLong()) { bytes.inputStream() }
 
         /** Extracts the text content of an uploaded document (txt, md, docx, pdf, ...). */
         suspend fun parseTextFromFile(fileId: Long): String =
@@ -143,29 +161,37 @@ class TaskRepository
                 .body()
                 ?.bytes() ?: throw ApiException("Empty preview")
 
-        suspend fun downloadOutputFile(
+        /** Downloads an output file and hands it to [consume] as a stream (never held in memory as a whole). */
+        suspend fun <T> downloadOutputFile(
             taskId: Long,
             fileId: Long,
-        ): DownloadedFile {
-            val response = api.outputFileDownload(taskId, fileId).requireSuccess()
-            val body = response.body() ?: throw ApiException("Empty file")
-            return DownloadedFile(
-                bytes = body.bytes(),
-                mimeType = body.contentType()?.let { "${it.type}/${it.subtype}" },
-                fileName = parseContentDispositionFileName(response.headers()["Content-Disposition"]),
-            )
-        }
+            consume: suspend (DownloadedFile) -> T,
+        ): T = download({ api.outputFileDownload(taskId, fileId) }, consume)
 
-        /** Downloads one of the user's own files (e.g. a task input or chat attachment). */
-        suspend fun downloadUserFile(fileId: Long): DownloadedFile {
-            val response = api.displayUserFile(fileId).requireSuccess()
-            val body = response.body() ?: throw ApiException("Empty file")
-            return DownloadedFile(
-                bytes = body.bytes(),
-                mimeType = body.contentType()?.let { "${it.type}/${it.subtype}" },
-                fileName = parseContentDispositionFileName(response.headers()["Content-Disposition"]),
-            )
-        }
+        /** Downloads one of the user's own files (e.g. a task input or chat attachment), see [downloadOutputFile]. */
+        suspend fun <T> downloadUserFile(
+            fileId: Long,
+            consume: suspend (DownloadedFile) -> T,
+        ): T = download({ api.displayUserFile(fileId) }, consume)
+
+        private suspend fun <T> download(
+            request: suspend () -> Response<ResponseBody>,
+            consume: suspend (DownloadedFile) -> T,
+        ): T =
+            // Reading and closing the body is network I/O.
+            withContext(Dispatchers.IO) {
+                val response = request().requireSuccess()
+                val body = response.body() ?: throw ApiException("Empty file")
+                body.use {
+                    consume(
+                        DownloadedFile(
+                            content = it.byteStream(),
+                            mimeType = it.contentType()?.let { type -> "${type.type}/${type.subtype}" },
+                            fileName = parseContentDispositionFileName(response.headers()["Content-Disposition"]),
+                        ),
+                    )
+                }
+            }
 
         /** Copies an output file into the user's Nextcloud Assistant folder; returns the new path if known. */
         suspend fun saveOutputFile(

@@ -154,8 +154,9 @@ class LiveServerTest {
             val fileId = done.output["images"]!!.fileIds().single()
             val preview = repo.outputFilePreview(done.id, fileId)
             assertTrue(preview.isNotEmpty())
-            val file = repo.downloadOutputFile(done.id, fileId)
-            assertEquals("image/png", file.mimeType)
+            val (mimeType, size) = repo.downloadOutputFile(done.id, fileId) { it.mimeType to it.content.readBytes().size }
+            assertEquals("image/png", mimeType)
+            assertTrue(size > 0)
             assertTrue(repo.shareOutputFile(done.id, fileId).isNotBlank())
             assertNotNull(repo.saveOutputFile(done.id, fileId))
         }
