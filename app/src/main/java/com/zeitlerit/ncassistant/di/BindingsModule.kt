@@ -7,6 +7,8 @@ import com.zeitlerit.ncassistant.data.auth.SessionMonitor
 import com.zeitlerit.ncassistant.data.auth.SsoAccountManager
 import com.zeitlerit.ncassistant.data.auth.SsoLoginManager
 import com.zeitlerit.ncassistant.data.auth.UnauthorizedListener
+import com.zeitlerit.ncassistant.data.local.CachedFiles
+import com.zeitlerit.ncassistant.data.local.LocalFiles
 import com.zeitlerit.ncassistant.data.repository.AppForeground
 import com.zeitlerit.ncassistant.data.repository.AppVisibility
 import dagger.Binds
@@ -31,6 +33,9 @@ abstract class BindingsModule {
 
     @Binds
     abstract fun bindAppForeground(impl: AppVisibility): AppForeground
+
+    @Binds
+    abstract fun bindCachedFiles(impl: LocalFiles): CachedFiles
 
     @Binds
     abstract fun bindLocalFileAccess(

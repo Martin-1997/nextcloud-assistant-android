@@ -1,5 +1,6 @@
 package com.zeitlerit.ncassistant.data.auth
 
+import com.zeitlerit.ncassistant.data.local.CachedFiles
 import com.zeitlerit.ncassistant.fakes.FakeCredentialStore
 import com.zeitlerit.ncassistant.fakes.FakeLoginFlowV2Api
 import com.zeitlerit.ncassistant.fakes.FakeSsoAccountManager
@@ -100,13 +101,24 @@ class AuthRepositoryTest {
         }
 
     @Test
-    fun `signOut clears credentials and the SSO account`() {
+    fun `signOut clears credentials, the SSO account and the cached files`() {
+        var cacheDeleted = false
+        val cachedFiles =
+            object : CachedFiles {
+                override fun deleteStale(maxAgeMillis: Long) = Unit
+
+                override fun deleteAll() {
+                    cacheDeleted = true
+                }
+            }
+        val repository = AuthRepository(credentialStore, ssoAccountManager, cachedFiles)
         credentialStore.save(Credentials("https://cloud.example.com", "alice", "app-password-123"))
 
         repository.signOut()
 
         assertNull(credentialStore.load())
         assertTrue(ssoAccountManager.cleared)
+        assertTrue(cacheDeleted)
     }
 
     @Test
