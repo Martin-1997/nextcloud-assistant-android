@@ -31,13 +31,38 @@ interface LocalFileAccess {
     ): Uri
 }
 
+/**
+ * Files the app keeps in its cache: task outputs opened or shared with other
+ * apps, and audio recordings. They hold the user's AI inputs and outputs.
+ */
+interface CachedFiles {
+    /** Deletes files older than [maxAgeMillis] (left over from earlier sessions or crashes). */
+    fun deleteStale(maxAgeMillis: Long = STALE_AFTER_MILLIS)
+
+    /** Deletes all of them (sign-out). */
+    fun deleteAll()
+
+    companion object {
+        const val STALE_AFTER_MILLIS = 24 * 60 * 60 * 1_000L
+
+        /** Keeps nothing to delete: for tests that don't care. */
+        val None =
+            object : CachedFiles {
+                override fun deleteStale(maxAgeMillis: Long) = Unit
+
+                override fun deleteAll() = Unit
+            }
+    }
+}
+
 /** Reads user-picked content URIs and exposes downloaded files to other apps. */
 @Singleton
 class LocalFiles
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
-    ) : LocalFileAccess {
+    ) : LocalFileAccess,
+        CachedFiles {
         override suspend fun read(uri: Uri): LocalFile =
             withContext(Dispatchers.IO) {
                 val resolver = context.contentResolver
@@ -55,20 +80,36 @@ class LocalFiles
             }
 
         /** Directory for audio recordings and other temporary files. */
-        fun tempDir(): File = File(context.cacheDir, "tmp").apply { mkdirs() }
+        fun tempDir(): File = File(context.cacheDir, TEMP_DIR).apply { mkdirs() }
+
+        private fun cacheDirs() = listOf(File(context.cacheDir, TEMP_DIR), File(context.cacheDir, SHARED_DIR))
+
+        override fun deleteStale(maxAgeMillis: Long) {
+            val cutoff = System.currentTimeMillis() - maxAgeMillis
+            cacheDirs().forEach { dir ->
+                dir.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
+            }
+        }
+
+        override fun deleteAll() {
+            cacheDirs().forEach { it.deleteRecursively() }
+        }
 
         override suspend fun cache(
             fileName: String,
             bytes: ByteArray,
         ): Uri =
             withContext(Dispatchers.IO) {
-                val dir = File(context.cacheDir, "shared").apply { mkdirs() }
+                val dir = File(context.cacheDir, SHARED_DIR).apply { mkdirs() }
                 val file = File(dir, fileName.replace(Regex("[/\\\\]"), "_"))
                 file.writeBytes(bytes)
                 FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             }
 
         companion object {
+            private const val TEMP_DIR = "tmp"
+            private const val SHARED_DIR = "shared"
+
             fun mimeTypeFor(fileName: String): String? =
                 MimeTypeMap.getSingleton().getMimeTypeFromExtension(fileName.substringAfterLast('.', "").lowercase())
         }
