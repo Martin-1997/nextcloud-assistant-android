@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -63,6 +64,46 @@ class LoginViewModelTest {
         viewModel.startLogin()
 
         assertTrue(viewModel.uiState is LoginUiState.Error)
+    }
+
+    @Test
+    fun `an http address on the internet asks for confirmation before logging in`() {
+        val viewModel = viewModel()
+        viewModel.onServerUrlChanged("http://cloud.example.com")
+
+        viewModel.startLogin()
+
+        assertTrue(viewModel.unencryptedWarning)
+        assertEquals(LoginUiState.EnteringServerUrl, viewModel.uiState)
+
+        viewModel.startLogin(allowUnencrypted = true)
+
+        assertFalse(viewModel.unencryptedWarning)
+        assertEquals(LoginUiState.Connecting, viewModel.uiState)
+    }
+
+    @Test
+    fun `editing the address dismisses the warning`() {
+        val viewModel = viewModel()
+        viewModel.onServerUrlChanged("http://cloud.example.com")
+        viewModel.startLogin()
+
+        viewModel.onServerUrlChanged("https://cloud.example.com")
+
+        assertFalse(viewModel.unencryptedWarning)
+    }
+
+    @Test
+    fun `https and local http addresses log in without a warning`() {
+        listOf("cloud.example.com", "https://cloud.example.com", "http://192.168.1.10", "http://10.0.2.2:18081").forEach { url ->
+            val viewModel = viewModel()
+            viewModel.onServerUrlChanged(url)
+
+            viewModel.startLogin()
+
+            assertFalse(url, viewModel.unencryptedWarning)
+            assertEquals(url, LoginUiState.Connecting, viewModel.uiState)
+        }
     }
 
     @Test

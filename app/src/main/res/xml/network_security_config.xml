@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Like the Nextcloud Files app, which connects to the same self-hosted servers:
+
+  - Cleartext (http) stays allowed: many servers are only reachable via http on a LAN,
+    often by IP address, which domain-config cannot express as ranges. The login screen
+    warns before logging in to an http address that is not on the local network.
+  - Certificates from user-installed CAs are trusted in addition to the system CAs,
+    so servers with a private or self-hosted CA work after the user installed it
+    (Settings → Security → Encryption & credentials → Install a certificate).
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <!-- Both are deliberate, see above. -->
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates
+                src="user"
+                tools:ignore="AcceptsUserCertificates" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

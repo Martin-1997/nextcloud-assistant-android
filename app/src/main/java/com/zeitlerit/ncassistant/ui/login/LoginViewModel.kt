@@ -13,6 +13,7 @@ import com.zeitlerit.ncassistant.data.auth.LoginFlowResult
 import com.zeitlerit.ncassistant.data.auth.LoginFlowSession
 import com.zeitlerit.ncassistant.data.auth.SsoEvent
 import com.zeitlerit.ncassistant.data.auth.SsoLoginManager
+import com.zeitlerit.ncassistant.data.network.isUnencryptedPublicUrl
 import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.ui.common.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -51,6 +52,13 @@ class LoginViewModel
             private set
 
         var uiState by mutableStateOf<LoginUiState>(LoginUiState.EnteringServerUrl)
+            private set
+
+        /**
+         * The entered address is http:// to a host that may be on the internet: the
+         * login waits for the user to confirm sending everything unencrypted.
+         */
+        var unencryptedWarning by mutableStateOf(false)
             private set
 
         /** Null until the (blocking) package manager check has completed. */
@@ -98,14 +106,24 @@ class LoginViewModel
         fun onServerUrlChanged(value: String) {
             serverUrlInput = value
             savedState[KEY_INPUT] = value
+            unencryptedWarning = false
         }
 
+        /**
+         * Starts Login Flow v2. An http:// address outside the local network first
+         * shows [unencryptedWarning]; the login only proceeds with [allowUnencrypted].
+         */
         @Suppress("TooGenericExceptionCaught")
-        fun startLogin() {
+        fun startLogin(allowUnencrypted: Boolean = false) {
             if (serverUrlInput.isBlank()) {
                 uiState = LoginUiState.Error(UiText.Res(R.string.login_error_invalid_url))
                 return
             }
+            if (!allowUnencrypted && isUnencryptedPublicUrl(authRepository.normalizeServerUrl(serverUrlInput))) {
+                unencryptedWarning = true
+                return
+            }
+            unencryptedWarning = false
             loginJob?.cancel()
             uiState = LoginUiState.Connecting
             loginJob =

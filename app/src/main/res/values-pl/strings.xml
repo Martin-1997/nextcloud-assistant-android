@@ -9,6 +9,8 @@
     <string name="login_waiting_for_browser">Dokończ logowanie w przeglądarce…</string>
     <string name="login_session_expired">Sesja wygasła: hasło aplikacji zostało unieważnione lub konto usunięte. Zaloguj się ponownie.</string>
     <string name="share_unsupported_file">Żadne zadanie na tym serwerze nie może przetworzyć tego pliku</string>
+    <string name="login_unencrypted_warning">Ten adres używa http://: hasło i wszystko, co wysyłasz, przesyłane byłoby przez internet bez szyfrowania. Użyj https://, chyba że serwer jest w Twojej sieci lokalnej.</string>
+    <string name="login_unencrypted_continue">Zaloguj bez szyfrowania</string>
     <string name="common_retry">Powtórz</string>
     <string name="about_title">O aplikacji</string>
     <string name="about_version">Wersja %1$s (%2$d)</string>
