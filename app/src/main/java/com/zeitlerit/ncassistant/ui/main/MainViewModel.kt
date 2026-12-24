@@ -2,13 +2,17 @@ package com.zeitlerit.ncassistant.ui.main
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.zeitlerit.ncassistant.R
 import com.zeitlerit.ncassistant.data.api.AssistantApi
 import com.zeitlerit.ncassistant.data.api.userMessage
 import com.zeitlerit.ncassistant.data.auth.AuthRepository
 import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.data.repository.TaskRepository
 import com.zeitlerit.ncassistant.domain.ServerInfo
+import com.zeitlerit.ncassistant.domain.ShareRouting
 import com.zeitlerit.ncassistant.domain.TaskType
+import com.zeitlerit.ncassistant.ui.common.UiText
+import com.zeitlerit.ncassistant.ui.share.SharedContent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,8 +28,10 @@ data class MainUiState(
     val selectedTypeId: String? = null,
     val userDisplayName: String? = null,
     val serverUrl: String? = null,
-    /** Text shared into the app from another app, to prefill the next form. */
-    val sharedText: String? = null,
+    /** Text or files shared into the app from another app, to prefill the next form. */
+    val shared: SharedContent? = null,
+    /** Shared files no task type on the server can take. */
+    val shareError: UiText? = null,
 ) {
     val selectedType: TaskType? get() = taskTypes.firstOrNull { it.id == selectedTypeId }
 
@@ -86,24 +92,43 @@ class MainViewModel
             _state.update { it.copy(selectedTypeId = typeId) }
         }
 
-        /** Text shared from another app: switch to a text task (not chat) so it can be processed. */
-        fun onSharedText(text: String) {
+        /**
+         * Content shared from another app: switch to a task type that can use it
+         * (files: e.g. OCR for images, speech-to-text for audio, summary for
+         * documents; text: a text task, not chat). The task form is prefilled from [MainUiState.shared].
+         */
+        fun onShared(content: SharedContent) {
             _state.update { s ->
-                val selected = s.selectedType
-                val target =
-                    if (selected != null && !selected.isChat) {
-                        selected.id
-                    } else {
-                        s.taskTypes.firstOrNull { it.id == "core:text2text:summary" }?.id
-                            ?: s.taskTypes.firstOrNull { !it.isChat }?.id
-                            ?: s.selectedTypeId
+                val forFiles =
+                    content.files.takeIf { it.isNotEmpty() }?.let {
+                        ShareRouting.taskTypeForFiles(
+                            s.taskTypes,
+                            content.kind,
+                            s.selectedType,
+                        )
                     }
-                s.copy(sharedText = text, selectedTypeId = target)
+                when {
+                    forFiles != null -> s.copy(shared = content, selectedTypeId = forFiles.id)
+                    content.text != null -> {
+                        // Files nobody can take are dropped; the text still gets processed.
+                        val target = ShareRouting.taskTypeForText(s.taskTypes, s.selectedType)
+                        s.copy(
+                            shared = content.copy(files = emptyList()),
+                            selectedTypeId = target?.id ?: s.selectedTypeId,
+                            shareError = UiText.Res(R.string.share_unsupported_file).takeIf { content.files.isNotEmpty() },
+                        )
+                    }
+                    else -> s.copy(shareError = UiText.Res(R.string.share_unsupported_file))
+                }
             }
         }
 
-        fun consumeSharedText() {
-            _state.update { it.copy(sharedText = null) }
+        fun consumeShared() {
+            _state.update { it.copy(shared = null) }
+        }
+
+        fun consumeShareError() {
+            _state.update { it.copy(shareError = null) }
         }
 
         fun signOut(onDone: () -> Unit) {

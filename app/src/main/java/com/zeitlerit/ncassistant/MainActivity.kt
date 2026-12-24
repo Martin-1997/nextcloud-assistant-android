@@ -13,6 +13,7 @@ import com.zeitlerit.ncassistant.data.auth.NextcloudSsoManager
 import com.zeitlerit.ncassistant.data.auth.SessionMonitor
 import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.ui.navigation.AppNavHost
+import com.zeitlerit.ncassistant.ui.share.SharedContent
 import com.zeitlerit.ncassistant.ui.theme.AssistantTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -31,8 +32,8 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var sessionMonitor: SessionMonitor
 
-    /** Text shared into the app ("Share → Nextcloud Assistant"). */
-    private val sharedText = mutableStateOf<String?>(null)
+    /** Text or files shared into the app ("Share → Nextcloud Assistant"). */
+    private val sharedContent = mutableStateOf<SharedContent?>(null)
 
     /** The SSO library's account chooser still reports through these legacy callbacks. */
     @Deprecated("Required by com.github.nextcloud:Android-SingleSignOn's AccountImporter API")
@@ -60,20 +61,20 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        savedInstanceState?.getString(KEY_SHARED_TEXT)?.let { sharedText.value = it }
+        savedInstanceState?.getBundle(KEY_SHARED)?.let { sharedContent.value = SharedContent.fromBundle(it) }
         handleIntent(intent)
         val isLoggedIn = authRepository.currentCredentials() != null
         setContent {
             val serverColors by capabilitiesRepository.colors.collectAsState()
             val sessionExpired by sessionMonitor.expired.collectAsState()
-            val shared by sharedText
+            val shared by sharedContent
             AssistantTheme(serverColors = serverColors) {
                 AppNavHost(
                     isLoggedIn = isLoggedIn,
                     sessionExpired = sessionExpired,
                     onLoggedIn = sessionMonitor::acknowledge,
-                    sharedText = shared,
-                    onSharedTextConsumed = { sharedText.value = null },
+                    shared = shared,
+                    onSharedConsumed = { sharedContent.value = null },
                 )
             }
         }
@@ -87,22 +88,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        sharedText.value?.let { outState.putString(KEY_SHARED_TEXT, it) }
+        sharedContent.value?.let { outState.putBundle(KEY_SHARED, it.toBundle()) }
     }
 
     /**
-     * Takes the shared text out of the intent so that a recreated activity
-     * (rotation) does not apply it again over the user's edits. Text not yet
+     * Takes the shared content out of the intent so that a recreated activity
+     * (rotation) does not apply it again over the user's edits. Content not yet
      * applied survives recreation via the saved instance state.
      */
     private fun handleIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
-            intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { sharedText.value = it }
-            intent.removeExtra(Intent.EXTRA_TEXT)
-        }
+        SharedContent.fromIntent(intent)?.let { sharedContent.value = it }
+        intent?.removeExtra(Intent.EXTRA_TEXT)
+        intent?.removeExtra(Intent.EXTRA_STREAM)
     }
 
     private companion object {
-        const val KEY_SHARED_TEXT = "shared_text"
+        const val KEY_SHARED = "shared_content"
     }
 }

@@ -1,5 +1,6 @@
 package com.zeitlerit.ncassistant.ui.main
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -54,6 +56,7 @@ import com.zeitlerit.ncassistant.domain.SupportWindow
 import com.zeitlerit.ncassistant.domain.TaskType
 import com.zeitlerit.ncassistant.ui.chat.ChatScreen
 import com.zeitlerit.ncassistant.ui.common.icon
+import com.zeitlerit.ncassistant.ui.share.SharedContent
 import com.zeitlerit.ncassistant.ui.task.TaskScreen
 import kotlinx.coroutines.launch
 
@@ -64,8 +67,8 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
-    sharedText: String?,
-    onSharedTextConsumed: () -> Unit,
+    shared: SharedContent?,
+    onSharedConsumed: () -> Unit,
     onOpenAbout: () -> Unit,
     onSignedOut: () -> Unit,
     viewModel: MainViewModel = hiltViewModel(),
@@ -74,10 +77,17 @@ fun MainScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(sharedText, state.taskTypes) {
-        if (sharedText != null && state.taskTypes.isNotEmpty()) {
-            viewModel.onSharedText(sharedText)
-            onSharedTextConsumed()
+    LaunchedEffect(shared, state.taskTypes) {
+        if (shared != null && state.taskTypes.isNotEmpty()) {
+            viewModel.onShared(shared)
+            onSharedConsumed()
+        }
+    }
+    val context = LocalContext.current
+    LaunchedEffect(state.shareError) {
+        state.shareError?.let {
+            Toast.makeText(context, it.asString(context), Toast.LENGTH_LONG).show()
+            viewModel.consumeShareError()
         }
     }
 
@@ -198,8 +208,8 @@ private fun MainContent(
             TaskScreen(
                 type = selected,
                 serverUrl = state.serverUrl.orEmpty(),
-                sharedText = state.sharedText,
-                onSharedTextConsumed = viewModel::consumeSharedText,
+                shared = state.shared,
+                onSharedConsumed = viewModel::consumeShared,
                 onOpenDrawer = openDrawer,
             )
         else ->

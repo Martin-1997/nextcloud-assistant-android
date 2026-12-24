@@ -108,8 +108,8 @@ class ScreenshotTest {
                 TaskScreen(
                     type = type,
                     serverUrl = "",
-                    sharedText = null,
-                    onSharedTextConsumed = {},
+                    shared = null,
+                    onSharedConsumed = {},
                     onOpenDrawer = {},
                     viewModel = vm,
                 )

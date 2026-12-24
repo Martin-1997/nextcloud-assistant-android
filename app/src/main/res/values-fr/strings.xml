@@ -8,6 +8,7 @@
     <string name="login_continue">Se connecter</string>
     <string name="login_waiting_for_browser">Terminez la connexion dans votre navigateur…</string>
     <string name="login_session_expired">Votre session a pris fin : le mot de passe d\'application a été révoqué ou le compte a été supprimé. Veuillez vous reconnecter.</string>
+    <string name="share_unsupported_file">Aucune tâche de ce serveur ne peut traiter ce fichier</string>
     <string name="common_retry">Réessayer</string>
     <string name="about_title">À propos</string>
     <string name="about_version">Version %1$s (%2$d)</string>

@@ -64,6 +64,7 @@ import com.zeitlerit.ncassistant.domain.Task
 import com.zeitlerit.ncassistant.domain.TaskStatus
 import com.zeitlerit.ncassistant.domain.TaskType
 import com.zeitlerit.ncassistant.domain.displayText
+import com.zeitlerit.ncassistant.ui.share.SharedContent
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,8 +72,8 @@ import kotlinx.coroutines.launch
 fun TaskScreen(
     type: TaskType,
     serverUrl: String,
-    sharedText: String?,
-    onSharedTextConsumed: () -> Unit,
+    shared: SharedContent?,
+    onSharedConsumed: () -> Unit,
     onOpenDrawer: () -> Unit,
     viewModel: TaskViewModel = hiltViewModel(key = "task-${type.id}"),
 ) {
@@ -84,10 +85,10 @@ fun TaskScreen(
     val scope = rememberCoroutineScope()
     val linkCopied = stringResource(R.string.link_copied)
 
-    LaunchedEffect(sharedText, state.type) {
-        if (sharedText != null && state.type?.id == type.id) {
-            viewModel.prefillText(sharedText)
-            onSharedTextConsumed()
+    LaunchedEffect(shared, state.type) {
+        if (shared != null && state.type?.id == type.id) {
+            viewModel.prefill(shared)
+            onSharedConsumed()
         }
     }
     // Never leave the microphone running when this task screen is left or the app is backgrounded.

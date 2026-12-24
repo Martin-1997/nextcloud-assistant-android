@@ -76,7 +76,7 @@ class ScreensTest {
 
         compose.setContent {
             AssistantTheme {
-                TaskScreen(type = type, serverUrl = "https://cloud.example.com", sharedText = null, onSharedTextConsumed = {
+                TaskScreen(type = type, serverUrl = "https://cloud.example.com", shared = null, onSharedConsumed = {
                 }, onOpenDrawer = {}, viewModel = vm)
             }
         }
@@ -97,7 +97,7 @@ class ScreensTest {
 
         compose.setContent {
             AssistantTheme {
-                TaskScreen(type = type, serverUrl = "", sharedText = null, onSharedTextConsumed = {}, onOpenDrawer = {}, viewModel = vm)
+                TaskScreen(type = type, serverUrl = "", shared = null, onSharedConsumed = {}, onOpenDrawer = {}, viewModel = vm)
             }
         }
 

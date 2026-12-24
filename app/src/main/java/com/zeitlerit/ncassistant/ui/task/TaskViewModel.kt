@@ -13,12 +13,15 @@ import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.data.repository.TaskRepository
 import com.zeitlerit.ncassistant.domain.Feature
 import com.zeitlerit.ncassistant.domain.FieldValue
+import com.zeitlerit.ncassistant.domain.ShareRouting
+import com.zeitlerit.ncassistant.domain.ShareTarget
 import com.zeitlerit.ncassistant.domain.Task
 import com.zeitlerit.ncassistant.domain.TaskForm
 import com.zeitlerit.ncassistant.domain.TaskStatus
 import com.zeitlerit.ncassistant.domain.TaskType
 import com.zeitlerit.ncassistant.domain.UploadedFile
 import com.zeitlerit.ncassistant.ui.common.UiText
+import com.zeitlerit.ncassistant.ui.share.SharedContent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -87,6 +90,20 @@ class TaskViewModel
             if (_state.value.type?.id == type.id) return
             _state.value = TaskUiState(type = type, values = TaskForm.initialValues(type))
             loadHistory()
+        }
+
+        /** Fills the form from content shared into the app: text into the text field, files into a fitting field. */
+        fun prefill(shared: SharedContent) {
+            shared.text?.let(::prefillText)
+            val type = _state.value.type ?: return
+            if (shared.files.isEmpty()) return
+            val target = ShareRouting.targetIn(type, shared.kind) ?: return emit(UiText.Res(R.string.share_unsupported_file))
+            // The field may be an optional one: make sure it is visible.
+            if (type.optionalInputs.any { it.key == target.fieldKey }) _state.update { it.copy(showOptional = true) }
+            when (target) {
+                is ShareTarget.Files -> addFiles(target.fieldKey, shared.files)
+                is ShareTarget.ImportText -> importTextFromFile(target.fieldKey, shared.files.first())
+            }
         }
 
         fun prefillText(text: String) {
