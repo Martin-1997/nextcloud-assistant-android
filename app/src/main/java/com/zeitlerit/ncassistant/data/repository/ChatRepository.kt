@@ -19,7 +19,6 @@ import com.zeitlerit.ncassistant.domain.ChatSession
 import com.zeitlerit.ncassistant.domain.PendingAgencyActions
 import com.zeitlerit.ncassistant.domain.textOrNull
 import com.zeitlerit.ncassistant.domain.toDomain
-import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -54,6 +53,7 @@ class ChatRepository
     @Inject
     constructor(
         private val api: AssistantApi,
+        private val foreground: AppForeground = AppForeground.Always,
         private val clock: Clock,
     ) {
         suspend fun sessions(): List<ChatSession> = api.chatSessions().map { it.toDomain() }.sortedByDescending { it.timestamp ?: 0 }
@@ -167,6 +167,7 @@ class ChatRepository
          * Polls until the answer for [taskId] is stored, failing on task failure.
          * [onProgress] receives the partial output while the task runs and, if
          * [withQueuePosition] (NC 35+), the queue position while it waits.
+         * Polls back off while neither changes and pause while the app is in the background.
          */
         suspend fun awaitAnswer(
             sessionId: Long,
@@ -175,20 +176,21 @@ class ChatRepository
             withQueuePosition: Boolean = false,
             onProgress: (GenerationProgress) -> Unit = {},
         ): GeneratedAnswer {
+            val pollDelay = PollDelay(intervalMillis)
             while (true) {
                 val response = api.checkChatGeneration(taskId, sessionId)
                 val body = response.body()
                 if (response.isSuccessful && body != null) {
                     return GeneratedAnswer(body.toDomain(), PendingAgencyActions.from(body.sessionAgencyPendingActions))
                 }
-                if (response.code() == HTTP_EXPECTATION_FAILED) {
-                    onProgress(progressOf(taskId, response.errorBody()?.string(), withQueuePosition))
-                } else {
+                if (response.code() != HTTP_EXPECTATION_FAILED) {
                     val raw = response.errorBody()?.string()
                     val message = raw?.let(::userFacingError) ?: errorText(raw?.let(::extractServerError))
                     throw ApiException(message, response.code())
                 }
-                delay(intervalMillis)
+                val progress = progressOf(taskId, response.errorBody()?.string(), withQueuePosition)
+                onProgress(progress)
+                foreground.awaitNextPoll(pollDelay, progress)
             }
         }
 
@@ -208,6 +210,7 @@ class ChatRepository
             taskId: Long,
             intervalMillis: Long = POLL_INTERVAL_MS,
         ): String {
+            val pollDelay = PollDelay(intervalMillis)
             while (true) {
                 val response = api.checkChatTitleGeneration(taskId, sessionId)
                 val body = response.body()
@@ -215,7 +218,7 @@ class ChatRepository
                 if (response.code() != HTTP_EXPECTATION_FAILED) {
                     throw ApiException(errorText(response.errorBody()?.string()?.let(::extractServerError)), response.code())
                 }
-                delay(intervalMillis)
+                foreground.awaitNextPoll(pollDelay, null)
             }
         }
 
