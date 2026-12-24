@@ -22,6 +22,10 @@ interface CredentialStorage {
  * Keystore-backed storage. No plaintext
  * ever touches disk; the master key itself lives in the Android Keystore,
  * which works identically on GrapheneOS (no Play Services involved).
+ *
+ * The key and the encrypted preferences are created on first use, not when the
+ * object is constructed (which Hilt may do on the main thread). The app reads
+ * the credentials through [CachingCredentialStorage].
  */
 @Singleton
 class CredentialStore
@@ -29,13 +33,12 @@ class CredentialStore
     constructor(
         @ApplicationContext context: Context,
     ) : CredentialStorage {
-        private val masterKey =
-            MasterKey
-                .Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-
-        private val prefs =
+        private val prefs by lazy {
+            val masterKey =
+                MasterKey
+                    .Builder(context)
+                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                    .build()
             EncryptedSharedPreferences.create(
                 context,
                 PREFS_FILE,
@@ -43,6 +46,7 @@ class CredentialStore
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
             )
+        }
 
         override fun save(credentials: Credentials) {
             prefs

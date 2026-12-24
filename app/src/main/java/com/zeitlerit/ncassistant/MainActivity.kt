@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.lifecycleScope
 import com.zeitlerit.ncassistant.data.auth.AuthRepository
 import com.zeitlerit.ncassistant.data.auth.NextcloudSsoManager
 import com.zeitlerit.ncassistant.data.auth.SessionMonitor
@@ -16,6 +17,9 @@ import com.zeitlerit.ncassistant.ui.navigation.AppNavHost
 import com.zeitlerit.ncassistant.ui.share.SharedContent
 import com.zeitlerit.ncassistant.ui.theme.AssistantTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -31,6 +35,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var sessionMonitor: SessionMonitor
+
+    /** Whether credentials are stored; null until read (off the main thread). */
+    private val isLoggedIn = mutableStateOf<Boolean?>(null)
 
     /** Text or files shared into the app ("Share → Nextcloud Assistant"). */
     private val sharedContent = mutableStateOf<SharedContent?>(null)
@@ -63,14 +70,20 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         savedInstanceState?.getBundle(KEY_SHARED)?.let { sharedContent.value = SharedContent.fromBundle(it) }
         handleIntent(intent)
-        val isLoggedIn = authRepository.currentCredentials() != null
+        // The first read decrypts the stored credentials (Android Keystore): not on the main
+        // thread. Until it is known whether someone is signed in, nothing is drawn (the window
+        // background shows); it is usually already cached by AssistantApplication.
+        lifecycleScope.launch {
+            isLoggedIn.value = withContext(Dispatchers.IO) { authRepository.currentCredentials() != null }
+        }
         setContent {
             val serverColors by capabilitiesRepository.colors.collectAsState()
             val sessionExpired by sessionMonitor.expired.collectAsState()
             val shared by sharedContent
+            val loggedIn = isLoggedIn.value ?: return@setContent
             AssistantTheme(serverColors = serverColors) {
                 AppNavHost(
-                    isLoggedIn = isLoggedIn,
+                    isLoggedIn = loggedIn,
                     sessionExpired = sessionExpired,
                     onLoggedIn = sessionMonitor::acknowledge,
                     shared = shared,

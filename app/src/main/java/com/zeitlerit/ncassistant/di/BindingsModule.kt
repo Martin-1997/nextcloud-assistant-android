@@ -1,7 +1,7 @@
 package com.zeitlerit.ncassistant.di
 
+import com.zeitlerit.ncassistant.data.auth.CachingCredentialStorage
 import com.zeitlerit.ncassistant.data.auth.CredentialStorage
-import com.zeitlerit.ncassistant.data.auth.CredentialStore
 import com.zeitlerit.ncassistant.data.auth.NextcloudSsoManager
 import com.zeitlerit.ncassistant.data.auth.SessionMonitor
 import com.zeitlerit.ncassistant.data.auth.SsoAccountManager
@@ -20,7 +20,7 @@ import dagger.hilt.components.SingletonComponent
 @InstallIn(SingletonComponent::class)
 abstract class BindingsModule {
     @Binds
-    abstract fun bindCredentialStorage(impl: CredentialStore): CredentialStorage
+    abstract fun bindCredentialStorage(impl: CachingCredentialStorage): CredentialStorage
 
     @Binds
     abstract fun bindSsoAccountManager(impl: NextcloudSsoManager): SsoAccountManager
