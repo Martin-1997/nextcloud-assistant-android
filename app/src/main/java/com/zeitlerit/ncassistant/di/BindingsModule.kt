@@ -3,8 +3,10 @@ package com.zeitlerit.ncassistant.di
 import com.zeitlerit.ncassistant.data.auth.CredentialStorage
 import com.zeitlerit.ncassistant.data.auth.CredentialStore
 import com.zeitlerit.ncassistant.data.auth.NextcloudSsoManager
+import com.zeitlerit.ncassistant.data.auth.SessionMonitor
 import com.zeitlerit.ncassistant.data.auth.SsoAccountManager
 import com.zeitlerit.ncassistant.data.auth.SsoLoginManager
+import com.zeitlerit.ncassistant.data.auth.UnauthorizedListener
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -21,6 +23,9 @@ abstract class BindingsModule {
 
     @Binds
     abstract fun bindSsoLoginManager(impl: NextcloudSsoManager): SsoLoginManager
+
+    @Binds
+    abstract fun bindUnauthorizedListener(impl: SessionMonitor): UnauthorizedListener
 
     @Binds
     abstract fun bindLocalFileAccess(

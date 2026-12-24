@@ -5,7 +5,11 @@ import com.google.gson.Gson
 import com.nextcloud.android.sso.QueryParam
 import com.nextcloud.android.sso.aidl.NextcloudRequest
 import com.nextcloud.android.sso.api.NextcloudAPI
+import com.nextcloud.android.sso.exceptions.NextcloudFilesAppAccountNotFoundException
+import com.nextcloud.android.sso.exceptions.NextcloudFilesAppAccountPermissionNotGrantedException
 import com.nextcloud.android.sso.exceptions.NextcloudHttpRequestFailedException
+import com.nextcloud.android.sso.exceptions.NoCurrentAccountSelectedException
+import com.nextcloud.android.sso.exceptions.TokenMismatchException
 import com.nextcloud.android.sso.helper.SingleAccountHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import okhttp3.Headers.Companion.toHeaders
@@ -72,17 +76,30 @@ class SsoNetworkClient
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
-                // Anything else the AIDL relay itself can throw (the Files
-                // app service not responding, a malformed request, etc.) —
-                // not a real HTTP status, so there's nothing more specific
-                // to map it to. Callers already treat any non-2xx as a
-                // generic failure (see ApiResult.throwOnError).
-                buildSsoErrorResponse(request, HTTP_BAD_GATEWAY, e.message)
+                buildSsoErrorResponse(request, ssoFailureStatus(e), e.message)
             }
     }
 
 private const val HTTP_OK = 200
+private const val HTTP_UNAUTHORIZED = 401
 private const val HTTP_BAD_GATEWAY = 502
+
+/**
+ * The status for an exception from the AIDL relay itself. The account being gone
+ * from the Files app, or its token no longer matching, means the session is no
+ * longer valid: reported as 401 so the app signs out (see SessionMonitor).
+ * Anything else (the Files app service not responding, a malformed request, …)
+ * is not a real HTTP status; callers treat any non-2xx as a generic failure.
+ */
+internal fun ssoFailureStatus(e: Exception): Int =
+    when (e) {
+        is NextcloudFilesAppAccountNotFoundException,
+        is NoCurrentAccountSelectedException,
+        is TokenMismatchException,
+        is NextcloudFilesAppAccountPermissionNotGrantedException,
+        -> HTTP_UNAUTHORIZED
+        else -> HTTP_BAD_GATEWAY
+    }
 
 /** Pure OkHttp Request → NextcloudRequest conversion, split out from
  *  [SsoNetworkClient.execute] so it's directly unit-testable without a real

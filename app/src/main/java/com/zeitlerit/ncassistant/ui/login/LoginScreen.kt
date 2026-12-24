@@ -35,6 +35,7 @@ import com.zeitlerit.ncassistant.ui.theme.NcBlueButtonDark
 @Composable
 fun LoginScreen(
     onLoginSuccess: () -> Unit,
+    sessionExpired: Boolean = false,
     viewModel: LoginViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -68,6 +69,16 @@ fun LoginScreen(
             style = MaterialTheme.typography.headlineMedium,
             color = Color.White,
         )
+
+        if (sessionExpired) {
+            Text(
+                text = stringResource(R.string.login_session_expired),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+        }
 
         Column(modifier = Modifier.padding(top = 32.dp)) {
             when (val state = uiState) {

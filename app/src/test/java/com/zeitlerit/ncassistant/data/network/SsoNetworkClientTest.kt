@@ -1,7 +1,11 @@
 package com.zeitlerit.ncassistant.data.network
 
+import android.content.ContextWrapper
 import com.nextcloud.android.sso.QueryParam
 import com.nextcloud.android.sso.api.AidlNetworkRequest
+import com.nextcloud.android.sso.exceptions.NextcloudFilesAppAccountNotFoundException
+import com.nextcloud.android.sso.exceptions.NoCurrentAccountSelectedException
+import com.nextcloud.android.sso.exceptions.TokenMismatchException
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals
@@ -126,5 +130,19 @@ class SsoNetworkClientTest {
 
         assertEquals(502, response.code)
         assertEquals("HTTP 502", response.message)
+    }
+
+    @Test
+    fun `a removed or no longer matching SSO account is reported as 401`() {
+        // The exceptions only use the context for their (localized) message.
+        val context = ContextWrapper(null)
+        val gone =
+            listOf(
+                NextcloudFilesAppAccountNotFoundException(context, "alice"),
+                NoCurrentAccountSelectedException(context),
+                TokenMismatchException(context),
+            )
+        gone.forEach { assertEquals(401, ssoFailureStatus(it)) }
+        assertEquals(502, ssoFailureStatus(IllegalStateException("service not responding")))
     }
 }
