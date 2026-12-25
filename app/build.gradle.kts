@@ -165,7 +165,8 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.browser)
-    implementation(libs.androidx.security.crypto)
+    // Only for LegacyCredentialReader (credentials stored by versions up to 0.2.0).
+    implementation(libs.tink.android)
     implementation(libs.nextcloud.sso)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
@@ -200,6 +201,7 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.androidx.security.crypto)
 
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.androidx.test.ext.junit)
@@ -207,6 +209,7 @@ dependencies {
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.hilt.android.testing)
+    androidTestImplementation(libs.androidx.security.crypto)
     kspAndroidTest(libs.hilt.android.compiler)
     kspAndroidTest(libs.kotlin.metadata.jvm)
 }
