@@ -10,6 +10,8 @@
     <string name="login_session_expired">Tu sesión ha finalizado: se revocó la contraseña de la aplicación o se eliminó la cuenta. Vuelve a iniciar sesión.</string>
     <string name="share_unsupported_file">Ninguna tarea de este servidor puede procesar este archivo</string>
     <string name="task_type_unavailable">Esta tarea no está disponible en este servidor</string>
+    <string name="record_and_transcribe">Grabar y transcribir</string>
+    <string name="widget_description">Inicia una conversación o graba voz para transcribirla</string>
     <string name="login_unencrypted_warning">Esta dirección usa http://: tu contraseña y todo lo que envíes viajaría sin cifrar por internet. Usa https:// salvo que el servidor esté en tu red local.</string>
     <string name="login_unencrypted_continue">Iniciar sesión sin cifrado</string>
     <string name="common_retry">Reintentar</string>

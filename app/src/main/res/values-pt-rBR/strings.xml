@@ -10,6 +10,8 @@
     <string name="login_session_expired">Sua sessão foi encerrada: a senha do aplicativo foi revogada ou a conta foi removida. Faça login novamente.</string>
     <string name="share_unsupported_file">Nenhuma tarefa neste servidor pode processar este arquivo</string>
     <string name="task_type_unavailable">Esta tarefa não está disponível neste servidor</string>
+    <string name="record_and_transcribe">Gravar e transcrever</string>
+    <string name="widget_description">Inicie uma conversa ou grave voz para transcrever</string>
     <string name="login_unencrypted_warning">Este endereço usa http://: sua senha e tudo o que você enviar trafegariam sem criptografia pela internet. Use https://, a menos que o servidor esteja na sua rede local.</string>
     <string name="login_unencrypted_continue">Entrar sem criptografia</string>
     <string name="common_retry">Tentar novamente</string>

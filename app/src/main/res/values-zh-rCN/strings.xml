@@ -10,6 +10,8 @@
     <string name="login_session_expired">会话已结束：应用密码已被撤销或账户已被删除。请重新登录。</string>
     <string name="share_unsupported_file">此服务器上没有任务可以处理此文件</string>
     <string name="task_type_unavailable">此任务在此服务器上不可用</string>
+    <string name="record_and_transcribe">录音并转写</string>
+    <string name="widget_description">开始对话或录制语音进行转写</string>
     <string name="login_unencrypted_warning">此地址使用 http://：您的密码和发送的所有内容都将以未加密方式通过互联网传输。除非服务器位于您的本地网络中，否则请使用 https://。</string>
     <string name="login_unencrypted_continue">不加密登录</string>
     <string name="common_retry">重试</string>

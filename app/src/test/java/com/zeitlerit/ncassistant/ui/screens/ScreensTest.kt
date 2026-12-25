@@ -1,5 +1,10 @@
 package com.zeitlerit.ncassistant.ui.screens
 
+import android.Manifest
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -11,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.zeitlerit.ncassistant.TestServer
 import com.zeitlerit.ncassistant.TestServer.Companion.ocs
@@ -28,9 +34,12 @@ import com.zeitlerit.ncassistant.ui.task.TaskViewModel
 import com.zeitlerit.ncassistant.ui.theme.AssistantTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Renders the real screens on the JVM (Robolectric) against a [TestServer]. */
@@ -87,6 +96,40 @@ class ScreensTest {
         compose.onNodeWithTag("run-task").performClick()
         compose.onNodeWithTag("task-form").performScrollToNode(hasTestTag("task-result"))
         compose.waitUntilExactlyOneExists(hasText("Generated answer", substring = true), TIMEOUT)
+    }
+
+    @Test
+    fun taskScreenOpenedToRecordStartsOnce() {
+        val type = types.first { it.id == "core:audio2text" }
+        server.always("GET /ocs/v2.php/apps/assistant/api/v1/tasks", ocs("""{"tasks":[]}"""))
+        shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val vm = TaskViewModel(TaskRepository(server.api), FakeLocalFiles(), FakeVoiceRecorder(), capabilities)
+        var startRecording by mutableStateOf(true)
+        var started = 0
+
+        compose.setContent {
+            AssistantTheme {
+                TaskScreen(
+                    type = type,
+                    serverUrl = "",
+                    shared = null,
+                    onSharedConsumed = {},
+                    onOpenDrawer = {},
+                    startRecording = startRecording,
+                    onStartedRecording = {
+                        startRecording = false
+                        started++
+                    },
+                    viewModel = vm,
+                )
+            }
+        }
+
+        compose.waitUntil(TIMEOUT) { vm.state.value.recordingField == "input" }
+        assertEquals(1, started)
+        vm.cancelRecording()
+        compose.waitForIdle()
+        assertNull(vm.state.value.recordingField)
     }
 
     @Test
