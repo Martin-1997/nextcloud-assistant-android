@@ -22,4 +22,12 @@ data class Credentials(
     val username: String,
     val appPassword: String,
     val isSso: Boolean = false,
-)
+    /**
+     * SSO only: the account's name in the Files app. Null for logins made before the
+     * app supported several accounts; those use the SSO library's "current" account.
+     */
+    val ssoAccountName: String? = null,
+) {
+    /** Identifies the account; stays the same when it logs in again. */
+    val accountId: String get() = "$username@$serverUrl"
+}

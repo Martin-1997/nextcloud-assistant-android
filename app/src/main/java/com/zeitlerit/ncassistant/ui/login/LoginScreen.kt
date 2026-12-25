@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -36,6 +38,8 @@ import com.zeitlerit.ncassistant.ui.theme.NcBlueButtonDark
 fun LoginScreen(
     onLoginSuccess: () -> Unit,
     sessionExpired: Boolean = false,
+    /** Back to an account that is still signed in; null if there is none. */
+    onCancel: (() -> Unit)? = null,
     viewModel: LoginViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -89,6 +93,13 @@ fun LoginScreen(
                 is LoginUiState.Success ->
                     LoadingIndicator(stringResource(R.string.login_waiting_for_browser))
                 is LoginUiState.Error -> ErrorState(state.message.asString(), onRetry = viewModel::retry)
+            }
+        }
+
+        if (onCancel != null) {
+            BackHandler(onBack = onCancel)
+            TextButton(onClick = onCancel, modifier = Modifier.padding(top = 16.dp)) {
+                Text(stringResource(R.string.cancel), color = Color.White)
             }
         }
     }

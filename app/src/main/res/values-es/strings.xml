@@ -12,6 +12,8 @@
     <string name="task_type_unavailable">Esta tarea no está disponible en este servidor</string>
     <string name="record_and_transcribe">Grabar y transcribir</string>
     <string name="widget_description">Inicia una conversación o graba voz para transcribirla</string>
+    <string name="accounts">Cuentas</string>
+    <string name="add_account">Añadir cuenta</string>
     <string name="login_unencrypted_warning">Esta dirección usa http://: tu contraseña y todo lo que envíes viajaría sin cifrar por internet. Usa https:// salvo que el servidor esté en tu red local.</string>
     <string name="login_unencrypted_continue">Iniciar sesión sin cifrado</string>
     <string name="common_retry">Reintentar</string>

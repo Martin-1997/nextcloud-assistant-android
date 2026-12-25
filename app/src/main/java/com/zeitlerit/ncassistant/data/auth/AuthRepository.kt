@@ -43,16 +43,29 @@ class AuthRepository
         private val cachedFiles: CachedFiles = CachedFiles.None,
         private val taskShortcuts: TaskShortcuts = TaskShortcuts.None,
     ) {
+        /** The active account. */
         fun currentCredentials(): Credentials? = credentialStore.load()
 
+        /** All signed-in accounts. */
+        fun accounts(): List<Credentials> = credentialStore.accounts()
+
+        /** Makes another signed-in account the active one (see [Credentials.accountId]). */
+        fun selectAccount(accountId: String) = credentialStore.select(accountId)
+
         /**
-         * Clears the stored credentials, the SSO library's committed account, the
-         * cached files of this account (opened/shared task outputs, recordings)
-         * and the launcher shortcuts for its task types.
+         * Signs out of the active account: removes its credentials, what the SSO library
+         * stored for it, the cached files (opened/shared task outputs, recordings) and
+         * the launcher shortcuts for its task types.
+         * If other accounts are signed in, one of them becomes active.
          */
         fun signOut() {
+            val removed = credentialStore.load()
             credentialStore.clear()
-            ssoManager.clearAccount()
+            if (credentialStore.accounts().none { it.isSso }) {
+                ssoManager.clearAccount()
+            } else if (removed?.isSso == true) {
+                ssoManager.removeAccount(removed.ssoAccountName)
+            }
             runCatching { cachedFiles.deleteAll() }
             runCatching { taskShortcuts.clear() }
         }

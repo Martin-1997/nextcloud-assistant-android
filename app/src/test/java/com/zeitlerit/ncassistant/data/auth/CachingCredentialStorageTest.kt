@@ -102,4 +102,23 @@ class CachingCredentialStorageTest {
         }
         assertEquals(1, store.loads.get())
     }
+
+    @Test
+    fun `accounts follow every change`() {
+        val bob = Credentials("https://other.example.com", "bob", "pw")
+        val storage = CachingCredentialStorage(FakeCredentialStore())
+        assertEquals(emptyList<Credentials>(), storage.accounts())
+
+        storage.save(credentials)
+        storage.save(bob)
+        assertEquals(listOf(credentials, bob), storage.accounts())
+        assertEquals(bob, storage.load())
+
+        storage.select(credentials.accountId)
+        assertEquals(credentials, storage.load())
+
+        storage.clear()
+        assertEquals(bob, storage.load())
+        assertEquals(listOf(bob), storage.accounts())
+    }
 }

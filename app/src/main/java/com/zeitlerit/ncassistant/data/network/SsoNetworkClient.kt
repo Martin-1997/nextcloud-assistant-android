@@ -2,6 +2,7 @@ package com.zeitlerit.ncassistant.data.network
 
 import android.content.Context
 import com.google.gson.Gson
+import com.nextcloud.android.sso.AccountImporter
 import com.nextcloud.android.sso.QueryParam
 import com.nextcloud.android.sso.aidl.NextcloudRequest
 import com.nextcloud.android.sso.api.NextcloudAPI
@@ -39,7 +40,7 @@ import javax.inject.Singleton
  *
  * NextcloudAPI is kept open across calls per the library's own guidance
  * (rebinding its backing service on every request is expensive) and rebuilt
- * only if the active account changes.
+ * only if the account's token changes.
  */
 @Singleton
 class SsoNetworkClient
@@ -51,34 +52,40 @@ class SsoNetworkClient
 
         private val lock = Any()
 
-        // Guarded by [lock]. Keyed by account name and token, so a re-granted
+        // Guarded by [lock]. Token and client by account name; a re-granted
         // account with a new token gets a new client.
-        private var cached: Pair<String, NextcloudAPI>? = null
+        private val clients = mutableMapOf<String, Pair<String, NextcloudAPI>>()
 
-        private fun currentApi(): NextcloudAPI =
+        /** [accountName] null: a login from before the app stored the name, see Credentials.ssoAccountName. */
+        private fun apiFor(accountName: String?): NextcloudAPI =
             synchronized(lock) {
-                val account = SingleAccountHelper.getCurrentSingleSignOnAccount(context)
-                val key = "${account.name}\u0000${account.token}"
-                cached?.let { (cachedKey, api) -> if (cachedKey == key) return api }
+                val account =
+                    if (accountName == null) {
+                        SingleAccountHelper.getCurrentSingleSignOnAccount(context)
+                    } else {
+                        AccountImporter.getSingleSignOnAccount(context, accountName)
+                    }
+                clients[account.name]?.let { (token, api) -> if (token == account.token) return api }
                 // A replaced client may still be serving an in-flight call on
-                // another thread, so it is not closed here; [reset] closes it.
-                val api = NextcloudAPI(context, account, gson)
-                cached = key to api
-                api
+                // another thread, so it is not closed here.
+                NextcloudAPI(context, account, gson).also { clients[account.name] = account.token to it }
             }
 
-        /** Closes the AIDL client (sign-out). */
-        fun reset() {
+        /** Closes the AIDL client of one account, or of all (sign-out). */
+        fun reset(accountName: String? = null) {
             synchronized(lock) {
-                cached?.second?.let { runCatching { it.close() } }
-                cached = null
+                val names = if (accountName == null) clients.keys.toList() else listOf(accountName)
+                names.forEach { name -> clients.remove(name)?.let { (_, api) -> runCatching { api.close() } } }
             }
         }
 
-        fun execute(request: Request): Response =
+        fun execute(
+            request: Request,
+            accountName: String? = null,
+        ): Response =
             try {
                 val spoolDir = File(context.cacheDir, "tmp")
-                buildSsoResponse(request, currentApi().performNetworkRequestV2(buildNextcloudRequest(request, spoolDir)))
+                buildSsoResponse(request, apiFor(accountName).performNetworkRequestV2(buildNextcloudRequest(request, spoolDir)))
             } catch (e: NextcloudHttpRequestFailedException) {
                 buildSsoErrorResponse(request, e.statusCode, e.message)
             } catch (
