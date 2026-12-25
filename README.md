@@ -42,7 +42,7 @@ Kotlin, Jetpack Compose (Material 3), MVVM, Hilt, Retrofit/OkHttp, kotlinx.seria
 data/api        Retrofit API (core TaskProcessing, Assistant OCS API, chat API) + DTOs
 data/auth       Login Flow v2, Files-app SSO, encrypted credential storage
 data/network    AuthInterceptor (server URL + Basic auth), SSO request relay
-data/repository TaskRepository, ChatRepository, ThemeRepository
+data/repository TaskRepository, ChatRepository, CapabilitiesRepository (theming colors, server features)
 domain          Task types/shapes, dynamic form model, chat models
 ui              Compose screens (login, main drawer, task, chat, about)
 ```
