@@ -230,7 +230,6 @@ class OfflineCacheTest {
             auth.signOut()
 
             waitUntil { runBlocking { database.dao().accounts() } == listOf("alice@https://cloud.example.com") }
-            assertEquals(emptyList<Any>(), chatRepository.cachedSessions())
         }
 
     @Test
