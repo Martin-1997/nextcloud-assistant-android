@@ -1,5 +1,6 @@
 package com.zeitlerit.ncassistant.baselineprofile
 
+import android.os.SystemClock
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -51,12 +52,20 @@ class BaselineProfileGenerator {
         }
 
     private fun MacrobenchmarkScope.chat() {
+        // Earlier iterations left a finished conversation.
+        waitFor(By.desc("New conversation")).click()
+        waitFor(By.text("Ask the assistant anything."))
         // The fake chat provider echoes the message as Markdown: long enough to scroll.
         waitFor(textInput).text = (1..LINES).joinToString("\n") { "Line $it of a message" }
-        waitFor(By.desc("Send").enabled(true)).click()
-        // "Send" is back, but disabled because the input is empty again, once the answer is complete.
-        waitFor(By.desc("Send").enabled(false))
-        device.wait(Until.gone(By.desc("Stop generating")), ANSWER_TIMEOUT_MILLIS)
+        device.waitForIdle()
+        waitFor(By.desc("Send")).click()
+        // "Regenerate" is below the complete answer, which is taller than the screen.
+        val end = SystemClock.uptimeMillis() + ANSWER_TIMEOUT_MILLIS
+        while (!device.hasObject(By.desc("Regenerate"))) {
+            check(SystemClock.uptimeMillis() < end) { "No answer. ${visibleTexts()}" }
+            device.wait(Until.hasObject(By.desc("Regenerate")), POLL_MILLIS)
+            scroll(Direction.DOWN)
+        }
         repeat(2) {
             scroll(Direction.UP)
             scroll(Direction.DOWN)
@@ -82,6 +91,7 @@ class BaselineProfileGenerator {
     private companion object {
         const val LINES = 40
         const val ANSWER_TIMEOUT_MILLIS = 60_000L
+        const val POLL_MILLIS = 1_000L
         const val GESTURE_MARGIN_FRACTION = 5
     }
 }
