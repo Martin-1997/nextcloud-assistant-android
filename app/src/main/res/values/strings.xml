@@ -15,6 +15,7 @@
     <string name="widget_description">Start a conversation or record speech to transcribe</string>
     <string name="accounts">Accounts</string>
     <string name="add_account">Add account</string>
+    <string name="offline_notice">Offline: showing saved content</string>
     <string name="login_unencrypted_warning">This address uses http://: your password and everything you send would travel unencrypted over the internet. Use https:// unless the server is on your local network.</string>
     <string name="login_unencrypted_continue">Log in without encryption</string>
     <string name="common_retry">Retry</string>

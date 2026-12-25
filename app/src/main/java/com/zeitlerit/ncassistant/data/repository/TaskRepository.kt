@@ -4,7 +4,10 @@ import com.zeitlerit.ncassistant.data.api.ApiException
 import com.zeitlerit.ncassistant.data.api.AssistantApi
 import com.zeitlerit.ncassistant.data.api.InputStreamRequestBody
 import com.zeitlerit.ncassistant.data.api.dto.ScheduleTaskRequest
+import com.zeitlerit.ncassistant.data.api.dto.TaskDto
+import com.zeitlerit.ncassistant.data.api.dto.TaskTypesData
 import com.zeitlerit.ncassistant.data.api.requireSuccess
+import com.zeitlerit.ncassistant.data.cache.OfflineCache
 import com.zeitlerit.ncassistant.domain.Task
 import com.zeitlerit.ncassistant.domain.TaskType
 import com.zeitlerit.ncassistant.domain.sortedForDisplay
@@ -39,21 +42,42 @@ class TaskRepository
     @Inject
     constructor(
         private val api: AssistantApi,
+        private val cache: OfflineCache = OfflineCache.None,
         private val foreground: AppForeground = AppForeground.Always,
     ) {
-        suspend fun taskTypes(): List<TaskType> =
-            api
+        suspend fun taskTypes(): List<TaskType> {
+            val account = cache.current()
+            val data = api.taskTypes().ocs.data
+            account.saveTaskTypes(data)
+            return data.toTaskTypes()
+        }
+
+        /** The task types as of the last successful [taskTypes]; empty if there was none. */
+        suspend fun cachedTaskTypes(): List<TaskType> =
+            cache
+                .current()
                 .taskTypes()
-                .ocs.data.types
-                .map { it.toDomain() }
-                .sortedForDisplay()
+                ?.toTaskTypes()
+                .orEmpty()
+
+        private fun TaskTypesData.toTaskTypes() = types.map { it.toDomain() }.sortedForDisplay()
 
         /** Task history for one type, newest first. Chat tasks are excluded by the server. */
-        suspend fun tasks(taskTypeId: String?): List<Task> =
-            api
-                .tasks(taskTypeId)
-                .ocs.data.tasks
-                .map { it.toDomain() }
+        suspend fun tasks(taskTypeId: String?): List<Task> {
+            val account = cache.current()
+            val tasks =
+                api
+                    .tasks(taskTypeId)
+                    .ocs.data.tasks
+            if (taskTypeId != null) account.saveTasks(taskTypeId, tasks)
+            return tasks.toHistory()
+        }
+
+        /** The history as of the last successful [tasks]; empty if there was none. */
+        suspend fun cachedTasks(taskTypeId: String): List<Task> = cache.current().tasks(taskTypeId).toHistory()
+
+        private fun List<TaskDto>.toHistory(): List<Task> =
+            map { it.toDomain() }
                 // Only tasks started from the Assistant UI, same filter as the web app.
                 .filter { it.appId == null || it.appId == APP_ID }
                 .sortedByDescending { it.id }
@@ -97,7 +121,9 @@ class TaskRepository
         }
 
         suspend fun delete(id: Long) {
+            val account = cache.current()
             api.deleteTask(id).requireSuccess()
+            account.deleteTask(id)
         }
 
         /** Position of a scheduled task in the processing queue (core API, NC 35+), 0 = next. */

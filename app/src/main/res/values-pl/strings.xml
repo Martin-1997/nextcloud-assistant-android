@@ -14,6 +14,7 @@
     <string name="widget_description">Rozpocznij rozmowę lub nagraj mowę do transkrypcji</string>
     <string name="accounts">Konta</string>
     <string name="add_account">Dodaj konto</string>
+    <string name="offline_notice">Offline: wyświetlana jest zapisana zawartość</string>
     <string name="login_unencrypted_warning">Ten adres używa http://: hasło i wszystko, co wysyłasz, przesyłane byłoby przez internet bez szyfrowania. Użyj https://, chyba że serwer jest w Twojej sieci lokalnej.</string>
     <string name="login_unencrypted_continue">Zaloguj bez szyfrowania</string>
     <string name="common_retry">Powtórz</string>
