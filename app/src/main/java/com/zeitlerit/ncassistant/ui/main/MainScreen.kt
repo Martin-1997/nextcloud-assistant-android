@@ -226,6 +226,8 @@ private fun MainContent(
                 shared = state.shared,
                 onSharedConsumed = viewModel::consumeShared,
                 onOpenDrawer = openDrawer,
+                startRecording = state.startRecording,
+                onStartedRecording = viewModel::consumeStartRecording,
             )
         else ->
             Scaffold(
