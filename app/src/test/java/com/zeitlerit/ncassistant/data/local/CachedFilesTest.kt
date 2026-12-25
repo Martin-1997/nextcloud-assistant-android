@@ -1,5 +1,6 @@
 package com.zeitlerit.ncassistant.data.local
 
+import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -11,7 +12,8 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35])
+// Not AssistantApplication: its cleanup at startup would delete the same files at the same time.
+@Config(sdk = [35], application = Application::class)
 class CachedFilesTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val localFiles = LocalFiles(context)
