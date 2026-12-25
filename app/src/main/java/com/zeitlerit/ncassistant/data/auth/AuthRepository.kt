@@ -1,6 +1,7 @@
 package com.zeitlerit.ncassistant.data.auth
 
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
+import com.zeitlerit.ncassistant.data.cache.OfflineCache
 import com.zeitlerit.ncassistant.data.local.CachedFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -40,17 +41,21 @@ class AuthRepository
         private val credentialStore: CredentialStorage,
         private val ssoManager: SsoAccountManager,
         private val cachedFiles: CachedFiles = CachedFiles.None,
+        private val offlineCache: OfflineCache = OfflineCache.None,
     ) {
         fun currentCredentials(): Credentials? = credentialStore.load()
 
         /**
-         * Clears the stored credentials, the SSO library's committed account and the
-         * cached files of this account (opened/shared task outputs, recordings).
+         * Clears the stored credentials, the SSO library's committed account, and the
+         * account's cached files (opened/shared task outputs, recordings) and offline data.
          */
         fun signOut() {
+            val credentials = credentialStore.load()
             credentialStore.clear()
             ssoManager.clearAccount()
             runCatching { cachedFiles.deleteAll() }
+            // After the credentials: from then on nothing is stored for the account any more.
+            credentials?.let(offlineCache::delete)
         }
 
         /** Stores an account picked through the Files app (see [Credentials.isSso]). */

@@ -65,27 +65,34 @@ class MainViewModel
         fun refresh() {
             _state.update { it.copy(loading = true, error = null) }
             viewModelScope.launch {
+                // Start with what the server offered last time; that is also all there is when offline.
+                if (_state.value.taskTypes.isEmpty()) {
+                    taskRepository.cachedTaskTypes().takeIf { it.isNotEmpty() }?.let(::showTaskTypes)
+                }
                 runCatching { taskRepository.taskTypes() }
-                    .onSuccess { types ->
-                        _state.update { s ->
-                            s.copy(
-                                loading = false,
-                                taskTypes = types,
-                                // Keep the selection if it still exists, otherwise start with
-                                // chat (like the web UI) or the first type.
-                                selectedTypeId =
-                                    s.selectedTypeId?.takeIf { id -> types.any { it.id == id } }
-                                        ?: types.firstOrNull { it.isChat }?.id
-                                        ?: types.firstOrNull()?.id,
-                            )
-                        }
-                    }.onFailure { e -> _state.update { it.copy(loading = false, error = e.userMessage()) } }
+                    .onSuccess(::showTaskTypes)
+                    .onFailure { e -> _state.update { it.copy(loading = false, error = e.userMessage()) } }
             }
             viewModelScope.launch {
                 runCatching { api.currentUser().ocs.data }
                     .onSuccess { user -> _state.update { it.copy(userDisplayName = user.displayName ?: user.id) } }
             }
             viewModelScope.launch { capabilitiesRepository.refresh() }
+        }
+
+        private fun showTaskTypes(types: List<TaskType>) {
+            _state.update { s ->
+                s.copy(
+                    loading = false,
+                    taskTypes = types,
+                    // Keep the selection if it still exists, otherwise start with
+                    // chat (like the web UI) or the first type.
+                    selectedTypeId =
+                        s.selectedTypeId?.takeIf { id -> types.any { it.id == id } }
+                            ?: types.firstOrNull { it.isChat }?.id
+                            ?: types.firstOrNull()?.id,
+                )
+            }
         }
 
         fun select(typeId: String) {

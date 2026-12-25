@@ -3,6 +3,8 @@ package com.zeitlerit.ncassistant.data.repository
 import com.zeitlerit.ncassistant.data.api.ApiException
 import com.zeitlerit.ncassistant.data.api.AssistantApi
 import com.zeitlerit.ncassistant.data.api.dto.ChatAttachmentDto
+import com.zeitlerit.ncassistant.data.api.dto.ChatMessageDto
+import com.zeitlerit.ncassistant.data.api.dto.ChatSessionDto
 import com.zeitlerit.ncassistant.data.api.dto.DeleteSessionsRequest
 import com.zeitlerit.ncassistant.data.api.dto.GenerationProgressDto
 import com.zeitlerit.ncassistant.data.api.dto.NewMessageRequest
@@ -11,6 +13,7 @@ import com.zeitlerit.ncassistant.data.api.dto.SessionCheckDto
 import com.zeitlerit.ncassistant.data.api.dto.UpdateSessionRequest
 import com.zeitlerit.ncassistant.data.api.extractServerError
 import com.zeitlerit.ncassistant.data.api.requireSuccess
+import com.zeitlerit.ncassistant.data.cache.OfflineCache
 import com.zeitlerit.ncassistant.di.AppJson
 import com.zeitlerit.ncassistant.domain.ChatAttachment
 import com.zeitlerit.ncassistant.domain.ChatMessage
@@ -54,9 +57,20 @@ class ChatRepository
     constructor(
         private val api: AssistantApi,
         private val foreground: AppForeground = AppForeground.Always,
+        private val cache: OfflineCache = OfflineCache.None,
         private val clock: Clock,
     ) {
-        suspend fun sessions(): List<ChatSession> = api.chatSessions().map { it.toDomain() }.sortedByDescending { it.timestamp ?: 0 }
+        suspend fun sessions(): List<ChatSession> {
+            val account = cache.current()
+            val sessions = api.chatSessions()
+            account.saveSessions(sessions)
+            return sessions.toSessionList()
+        }
+
+        /** The conversations as of the last successful [sessions]; empty if there was none. */
+        suspend fun cachedSessions(): List<ChatSession> = cache.current().sessions().toSessionList()
+
+        private fun List<ChatSessionDto>.toSessionList() = map { it.toDomain() }.sortedByDescending { it.timestamp ?: 0 }
 
         suspend fun createSession(title: String? = null): ChatSession =
             api.newChatSession(NewSessionRequest(clock.nowSeconds(), title)).session.toDomain()
@@ -65,7 +79,9 @@ class ChatRepository
             sessionId: Long,
             title: String,
         ) {
+            val account = cache.current()
             api.updateChatSession(sessionId, UpdateSessionRequest(title = title)).requireSuccess()
+            account.updateSession(sessionId) { it.copy(title = title) }
         }
 
         /** Memories: include (or stop including) this session's insights in all future conversations. */
@@ -73,7 +89,9 @@ class ChatRepository
             sessionId: Long,
             remembered: Boolean,
         ) {
+            val account = cache.current()
             api.updateChatSession(sessionId, UpdateSessionRequest(isRemembered = remembered)).requireSuccess()
+            account.updateSession(sessionId) { it.copy(isRemembered = remembered) }
         }
 
         /** Stops generating an answer (Assistant 4.1+ offers this in the web UI). */
@@ -115,25 +133,33 @@ class ChatRepository
 
         /** Messages oldest first, without the hidden system prompt. */
         suspend fun messages(sessionId: Long): List<ChatMessage> {
-            val all = mutableListOf<ChatMessage>()
+            val account = cache.current()
+            val all = mutableListOf<ChatMessageDto>()
             var cursor = 0
             while (true) {
                 val page = api.chatMessages(sessionId, PAGE_SIZE, cursor)
-                all += page.map { it.toDomain() }
+                all += page
                 if (page.size < PAGE_SIZE) break
                 cursor += page.size
             }
-            return all.filter { it.role != ChatRole.System }.sortedBy { it.id }
+            account.saveMessages(sessionId, all)
+            return all.toMessageList()
         }
+
+        /** The messages as of the last time they were loaded or changed in the app; empty if never. */
+        suspend fun cachedMessages(sessionId: Long): List<ChatMessage> = cache.current().messages(sessionId).toMessageList()
+
+        private fun List<ChatMessageDto>.toMessageList() = map { it.toDomain() }.filter { it.role != ChatRole.System }.sortedBy { it.id }
 
         suspend fun sendMessage(
             sessionId: Long,
             content: String,
             firstHumanMessage: Boolean,
             attachments: List<ChatAttachment> = emptyList(),
-        ): ChatMessage =
-            api
-                .newChatMessage(
+        ): ChatMessage {
+            val account = cache.current()
+            val message =
+                api.newChatMessage(
                     NewMessageRequest(
                         sessionId = sessionId,
                         role = ChatRole.Human.serverValue,
@@ -142,13 +168,18 @@ class ChatRepository
                         attachments = attachments.map { ChatAttachmentDto(it.type, it.fileId) }.ifEmpty { null },
                         firstHumanMessage = firstHumanMessage,
                     ),
-                ).toDomain()
+                )
+            account.saveMessage(message)
+            return message.toDomain()
+        }
 
         suspend fun deleteMessage(
             sessionId: Long,
             messageId: Long,
         ) {
+            val account = cache.current()
             api.deleteChatMessage(messageId, sessionId).requireSuccess()
+            account.deleteMessage(messageId)
         }
 
         /** Starts generating an answer. [agencyConfirm]: true/false to accept/reject pending agent actions. */
@@ -161,7 +192,12 @@ class ChatRepository
         suspend fun regenerate(
             sessionId: Long,
             messageId: Long,
-        ): Long = api.regenerateChatResponse(sessionId, messageId).taskId
+        ): Long {
+            val account = cache.current()
+            val taskId = api.regenerateChatResponse(sessionId, messageId).taskId
+            account.deleteMessage(messageId)
+            return taskId
+        }
 
         /**
          * Polls until the answer for [taskId] is stored, failing on task failure.
@@ -176,11 +212,13 @@ class ChatRepository
             withQueuePosition: Boolean = false,
             onProgress: (GenerationProgress) -> Unit = {},
         ): GeneratedAnswer {
+            val account = cache.current()
             val pollDelay = PollDelay(intervalMillis)
             while (true) {
                 val response = api.checkChatGeneration(taskId, sessionId)
                 val body = response.body()
                 if (response.isSuccessful && body != null) {
+                    account.saveMessage(body)
                     return GeneratedAnswer(body.toDomain(), PendingAgencyActions.from(body.sessionAgencyPendingActions))
                 }
                 if (response.code() != HTTP_EXPECTATION_FAILED) {

@@ -181,7 +181,7 @@ fun ChatScreen(
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
-                    state.messagesLoading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    state.messagesLoading && state.messages.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                     state.messages.isEmpty() && !state.generating ->
                         EmptyChat(
                             agencyAvailable = state.agencyAvailable,
@@ -224,6 +224,19 @@ fun ChatScreen(
             }
             if (!state.pendingActions.isEmpty) {
                 PendingActionsCard(state.pendingActions, viewModel::answerPendingActions)
+            }
+            if (state.offline) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .testTag("chat-offline"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.offline_notice), modifier = Modifier.weight(1f))
+                    TextButton(onClick = viewModel::reconnect) { Text(stringResource(R.string.common_retry)) }
+                }
             }
             state.error?.let { error ->
                 Row(

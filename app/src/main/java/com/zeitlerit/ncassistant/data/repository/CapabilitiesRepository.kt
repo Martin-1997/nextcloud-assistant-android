@@ -1,6 +1,8 @@
 package com.zeitlerit.ncassistant.data.repository
 
 import com.zeitlerit.ncassistant.data.api.AssistantApi
+import com.zeitlerit.ncassistant.data.api.dto.CapabilitiesData
+import com.zeitlerit.ncassistant.data.cache.OfflineCache
 import com.zeitlerit.ncassistant.domain.AppVersion
 import com.zeitlerit.ncassistant.domain.ServerInfo
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +23,7 @@ class CapabilitiesRepository
     @Inject
     constructor(
         private val api: AssistantApi,
+        private val cache: OfflineCache = OfflineCache.None,
     ) {
         private val _colors = MutableStateFlow<ServerThemeColors?>(null)
         val colors: StateFlow<ServerThemeColors?> = _colors.asStateFlow()
@@ -31,10 +34,18 @@ class CapabilitiesRepository
 
         /**
          * Reads theming and the server / Assistant versions. Best-effort: on
-         * failure the static Nextcloud-blue fallback stays and features stay off.
+         * failure the values of the last time are used, if there are any. Otherwise the
+         * static Nextcloud-blue fallback stays and features stay off.
          */
         suspend fun refresh() {
+            val account = cache.current()
+            if (_serverInfo.value == null) account.capabilities()?.let(::apply)
             val data = runCatching { api.capabilities().ocs.data }.getOrNull() ?: return
+            apply(data)
+            account.saveCapabilities(data)
+        }
+
+        private fun apply(data: CapabilitiesData) {
             val assistant = data.capabilities.assistant
             val assistantVersion = AppVersion.parse(assistant?.version)
             update(
