@@ -36,6 +36,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,10 +73,23 @@ fun TaskField(
     isRecording: Boolean,
     actions: FieldActions,
     modifier: Modifier = Modifier,
+    /** Audio fields: start recording without a tap, once; [onAutoRecord] is called when it was handled. */
+    autoRecord: Boolean = false,
+    onAutoRecord: () -> Unit = {},
 ) {
     Column(modifier.fillMaxWidth().testTag("field-${field.key}")) {
         when {
-            field.type.isFile -> FileField(field, value as? FieldValue.Files ?: FieldValue.Files(), isInvalid, isBusy, isRecording, actions)
+            field.type.isFile ->
+                FileField(
+                    field,
+                    value as? FieldValue.Files ?: FieldValue.Files(),
+                    isInvalid,
+                    isBusy,
+                    isRecording,
+                    actions,
+                    autoRecord,
+                    onAutoRecord,
+                )
             field.type == ShapeType.Enum ->
                 EnumField(field, (value as? FieldValue.Text)?.value.orEmpty(), isInvalid) {
                     actions.onValue(field.key, FieldValue.Text(it))
@@ -225,6 +239,8 @@ private fun FileField(
     isBusy: Boolean,
     isRecording: Boolean,
     actions: FieldActions,
+    autoRecord: Boolean,
+    onAutoRecord: () -> Unit,
 ) {
     val context = LocalContext.current
     val single =
@@ -279,6 +295,20 @@ private fun FileField(
     }
     val isAudio = field.type.elementType == ShapeType.Audio
 
+    fun record() {
+        val permission = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+        if (permission == PackageManager.PERMISSION_GRANTED) {
+            actions.onStartRecording(field.key)
+        } else {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    LaunchedEffect(autoRecord) {
+        if (!autoRecord) return@LaunchedEffect
+        onAutoRecord()
+        if (isAudio && !isRecording && !isBusy) record()
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             field.label(),
@@ -312,10 +342,7 @@ private fun FileField(
                     onClick = {
                         when {
                             isRecording -> actions.onStopRecording()
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                                PackageManager.PERMISSION_GRANTED ->
-                                actions.onStartRecording(field.key)
-                            else -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                            else -> record()
                         }
                     },
                     enabled = !isBusy,

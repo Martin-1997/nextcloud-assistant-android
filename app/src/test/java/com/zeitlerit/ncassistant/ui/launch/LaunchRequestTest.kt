@@ -71,6 +71,21 @@ class LaunchRequestTest {
     }
 
     @Test
+    fun `only the internal entry point can start a recording`() {
+        val intent = LaunchRequest.RecordSpeech.toIntent(context)
+        assertEquals(LaunchRequest.RecordSpeech, LaunchRequest.fromIntent(intent))
+        val alias = context.packageManager.getActivityInfo(intent.component!!, 0)
+        assertFalse(alias.exported)
+        assertEquals(MainActivity::class.java.name, alias.targetActivity)
+
+        // The same request sent to the exported activity, as another app could do.
+        intent.setClass(context, MainActivity::class.java)
+        assertEquals(LaunchRequest("core:audio2text"), LaunchRequest.fromIntent(intent))
+        // Nor does it survive in the saved state.
+        assertEquals(LaunchRequest("core:audio2text"), LaunchRequest.fromBundle(LaunchRequest.RecordSpeech.toBundle()))
+    }
+
+    @Test
     fun `other intents and a relaunch from the recent apps are ignored`() {
         val request = LaunchRequest("core:audio2text")
         assertNull(LaunchRequest.fromIntent(null))

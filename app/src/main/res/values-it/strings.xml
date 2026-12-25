@@ -10,6 +10,8 @@
     <string name="login_session_expired">La sessione è terminata: la password dell\'app è stata revocata o l\'account è stato rimosso. Accedi di nuovo.</string>
     <string name="share_unsupported_file">Nessuna attività su questo server può elaborare questo file</string>
     <string name="task_type_unavailable">Questa attività non è disponibile su questo server</string>
+    <string name="record_and_transcribe">Registra e trascrivi</string>
+    <string name="widget_description">Inizia una conversazione o registra la voce da trascrivere</string>
     <string name="login_unencrypted_warning">Questo indirizzo usa http://: la password e tutto ciò che invii viaggerebbero su Internet senza cifratura. Usa https:// a meno che il server non sia nella tua rete locale.</string>
     <string name="login_unencrypted_continue">Accedi senza cifratura</string>
     <string name="common_retry">Riprova</string>
