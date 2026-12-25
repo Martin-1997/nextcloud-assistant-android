@@ -8,6 +8,7 @@ import com.zeitlerit.ncassistant.data.api.userMessage
 import com.zeitlerit.ncassistant.data.local.LocalFile
 import com.zeitlerit.ncassistant.data.local.LocalFileAccess
 import com.zeitlerit.ncassistant.data.local.OutputFileActions
+import com.zeitlerit.ncassistant.data.local.TaskShortcuts
 import com.zeitlerit.ncassistant.data.local.VoiceRecorder
 import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.data.repository.TaskRepository
@@ -77,6 +78,7 @@ class TaskViewModel
         private val recorder: VoiceRecorder,
         private val capabilities: CapabilitiesRepository,
         private val outputFiles: OutputFileActions = OutputFileActions(repository, localFiles),
+        private val taskShortcuts: TaskShortcuts = TaskShortcuts.None,
     ) : ViewModel() {
         private val _state = MutableStateFlow(TaskUiState())
         val state: StateFlow<TaskUiState> = _state.asStateFlow()
@@ -248,6 +250,7 @@ class TaskViewModel
                         .onSuccess { task ->
                             _state.update { it.copy(submitting = false, currentTask = task) }
                             follow(task.id)
+                            runCatching { taskShortcuts.onTaskRun(type) }
                         }.onFailure { e ->
                             _state.update { it.copy(submitting = false) }
                             emit(e.userMessage())

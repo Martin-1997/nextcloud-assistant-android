@@ -13,6 +13,7 @@ import com.zeitlerit.ncassistant.data.auth.AuthRepository
 import com.zeitlerit.ncassistant.data.auth.NextcloudSsoManager
 import com.zeitlerit.ncassistant.data.auth.SessionMonitor
 import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
+import com.zeitlerit.ncassistant.ui.launch.LaunchRequest
 import com.zeitlerit.ncassistant.ui.navigation.AppNavHost
 import com.zeitlerit.ncassistant.ui.share.SharedContent
 import com.zeitlerit.ncassistant.ui.theme.AssistantTheme
@@ -42,6 +43,9 @@ class MainActivity : ComponentActivity() {
     /** Text or files shared into the app ("Share → Nextcloud Assistant"). */
     private val sharedContent = mutableStateOf<SharedContent?>(null)
 
+    /** The task type to open, e.g. from a launcher shortcut. */
+    private val launchRequest = mutableStateOf<LaunchRequest?>(null)
+
     /** The SSO library's account chooser still reports through these legacy callbacks. */
     @Deprecated("Required by com.github.nextcloud:Android-SingleSignOn's AccountImporter API")
     @Suppress("DEPRECATION")
@@ -69,6 +73,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         savedInstanceState?.getBundle(KEY_SHARED)?.let { sharedContent.value = SharedContent.fromBundle(it) }
+        savedInstanceState?.getBundle(KEY_LAUNCH)?.let { launchRequest.value = LaunchRequest.fromBundle(it) }
         handleIntent(intent)
         // The first read decrypts the stored credentials (Android Keystore): not on the main
         // thread. Until it is known whether someone is signed in, nothing is drawn (the window
@@ -80,6 +85,7 @@ class MainActivity : ComponentActivity() {
             val serverColors by capabilitiesRepository.colors.collectAsState()
             val sessionExpired by sessionMonitor.expired.collectAsState()
             val shared by sharedContent
+            val launch by launchRequest
             val loggedIn = isLoggedIn.value ?: return@setContent
             AssistantTheme(serverColors = serverColors) {
                 AppNavHost(
@@ -88,6 +94,8 @@ class MainActivity : ComponentActivity() {
                     onLoggedIn = sessionMonitor::acknowledge,
                     shared = shared,
                     onSharedConsumed = { sharedContent.value = null },
+                    launch = launch,
+                    onLaunchConsumed = { launchRequest.value = null },
                 )
             }
         }
@@ -102,10 +110,11 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         sharedContent.value?.let { outState.putBundle(KEY_SHARED, it.toBundle()) }
+        launchRequest.value?.let { outState.putBundle(KEY_LAUNCH, it.toBundle()) }
     }
 
     /**
-     * Takes the shared content out of the intent so that a recreated activity
+     * Takes the shared content or launch request out of the intent so that a recreated activity
      * (rotation) does not apply it again over the user's edits. Content not yet
      * applied survives recreation via the saved instance state.
      */
@@ -113,9 +122,12 @@ class MainActivity : ComponentActivity() {
         SharedContent.fromIntent(intent)?.let { sharedContent.value = it }
         intent?.removeExtra(Intent.EXTRA_TEXT)
         intent?.removeExtra(Intent.EXTRA_STREAM)
+        LaunchRequest.fromIntent(intent)?.let { launchRequest.value = it }
+        intent?.removeExtra(LaunchRequest.EXTRA_TASK_TYPE)
     }
 
     private companion object {
         const val KEY_SHARED = "shared_content"
+        const val KEY_LAUNCH = "launch_request"
     }
 }

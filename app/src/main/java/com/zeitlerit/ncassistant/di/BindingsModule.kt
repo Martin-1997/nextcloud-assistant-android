@@ -9,8 +9,10 @@ import com.zeitlerit.ncassistant.data.auth.SsoLoginManager
 import com.zeitlerit.ncassistant.data.auth.UnauthorizedListener
 import com.zeitlerit.ncassistant.data.local.CachedFiles
 import com.zeitlerit.ncassistant.data.local.LocalFiles
+import com.zeitlerit.ncassistant.data.local.TaskShortcuts
 import com.zeitlerit.ncassistant.data.repository.AppForeground
 import com.zeitlerit.ncassistant.data.repository.AppVisibility
+import com.zeitlerit.ncassistant.ui.launch.LauncherTaskShortcuts
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -33,6 +35,9 @@ abstract class BindingsModule {
 
     @Binds
     abstract fun bindAppForeground(impl: AppVisibility): AppForeground
+
+    @Binds
+    abstract fun bindTaskShortcuts(impl: LauncherTaskShortcuts): TaskShortcuts
 
     @Binds
     abstract fun bindCachedFiles(impl: LocalFiles): CachedFiles
