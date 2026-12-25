@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 
 data class TaskUiState(
@@ -358,11 +359,16 @@ class TaskViewModel
             val type = _state.value.type ?: return
             _state.update { it.copy(historyLoading = true) }
             viewModelScope.launch {
+                if (_state.value.history.isEmpty()) {
+                    val cached = repository.cachedTasks(type.id)
+                    _state.update { it.copy(history = cached) }
+                }
                 runCatching { repository.tasks(type.id) }
                     .onSuccess { tasks -> _state.update { it.copy(history = tasks, historyLoading = false) } }
                     .onFailure { e ->
                         _state.update { it.copy(historyLoading = false) }
-                        emit(e.userMessage())
+                        val offline = e is IOException && _state.value.history.isNotEmpty()
+                        emit(if (offline) UiText.Res(R.string.offline_notice) else UiText.Raw(e.userMessage()))
                     }
             }
         }

@@ -10,6 +10,7 @@
     <string name="login_waiting_for_browser">Complete the login in your browser…</string>
     <string name="login_session_expired">Your session has ended: the app password was revoked or the account was removed. Please log in again.</string>
     <string name="share_unsupported_file">No task on this server can process this file</string>
+    <string name="offline_notice">Offline: showing saved content</string>
     <string name="login_unencrypted_warning">This address uses http://: your password and everything you send would travel unencrypted over the internet. Use https:// unless the server is on your local network.</string>
     <string name="login_unencrypted_continue">Log in without encryption</string>
     <string name="common_retry">Retry</string>

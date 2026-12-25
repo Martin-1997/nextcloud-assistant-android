@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.StrictMode
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.zeitlerit.ncassistant.data.auth.CredentialStorage
+import com.zeitlerit.ncassistant.data.cache.OfflineCache
 import com.zeitlerit.ncassistant.data.local.CachedFiles
 import com.zeitlerit.ncassistant.data.repository.AppVisibility
 import com.zeitlerit.ncassistant.di.ApplicationScope
@@ -19,6 +20,9 @@ class AssistantApplication : Application() {
 
     @Inject
     lateinit var cachedFiles: CachedFiles
+
+    @Inject
+    lateinit var offlineCache: OfflineCache
 
     @Inject
     lateinit var credentialStorage: CredentialStorage
@@ -46,5 +50,7 @@ class AssistantApplication : Application() {
         ProcessLifecycleOwner.get().lifecycle.addObserver(appVisibility)
         // Opened/shared outputs and recordings left over from earlier sessions or crashes.
         applicationScope.launch { cachedFiles.deleteStale() }
+        // Offline data of an account whose sign-out was interrupted.
+        applicationScope.launch { runCatching { offlineCache.retainOnly(credentialStorage.load()) } }
     }
 }

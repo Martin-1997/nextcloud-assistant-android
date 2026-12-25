@@ -9,6 +9,7 @@
     <string name="login_waiting_for_browser">Terminez la connexion dans votre navigateur…</string>
     <string name="login_session_expired">Votre session a pris fin : le mot de passe d\'application a été révoqué ou le compte a été supprimé. Veuillez vous reconnecter.</string>
     <string name="share_unsupported_file">Aucune tâche de ce serveur ne peut traiter ce fichier</string>
+    <string name="offline_notice">Hors ligne : affichage du contenu enregistré</string>
     <string name="login_unencrypted_warning">Cette adresse utilise http:// : votre mot de passe et tout ce que vous envoyez transiteraient sans chiffrement sur Internet. Utilisez https:// sauf si le serveur est sur votre réseau local.</string>
     <string name="login_unencrypted_continue">Se connecter sans chiffrement</string>
     <string name="common_retry">Réessayer</string>
