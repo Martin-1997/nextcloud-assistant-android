@@ -89,8 +89,16 @@ import kotlinx.coroutines.launch
 @Composable
 fun ChatScreen(
     onOpenDrawer: () -> Unit,
+    startNew: Boolean = false,
+    onStartedNew: () -> Unit = {},
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
+    LaunchedEffect(startNew) {
+        if (startNew) {
+            viewModel.newConversation()
+            onStartedNew()
+        }
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var showSessions by remember { mutableStateOf(false) }

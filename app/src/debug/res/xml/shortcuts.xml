@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copy of src/main/res/xml/shortcuts.xml with the debug build's package name. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_chat"
+        android:enabled="true"
+        android:icon="@mipmap/ic_shortcut_chat"
+        android:shortcutShortLabel="@string/new_conversation">
+        <intent
+            android:action="com.zeitlerit.ncassistant.action.OPEN_TASK_TYPE"
+            android:targetPackage="com.zeitlerit.ncassistant.debug"
+            android:targetClass="com.zeitlerit.ncassistant.MainActivity">
+            <extra android:name="com.zeitlerit.ncassistant.extra.TASK_TYPE" android:value="chatty-llm" />
+            <extra android:name="com.zeitlerit.ncassistant.extra.NEW_CONVERSATION" android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>

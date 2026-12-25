@@ -56,6 +56,7 @@ import com.zeitlerit.ncassistant.domain.SupportWindow
 import com.zeitlerit.ncassistant.domain.TaskType
 import com.zeitlerit.ncassistant.ui.chat.ChatScreen
 import com.zeitlerit.ncassistant.ui.common.icon
+import com.zeitlerit.ncassistant.ui.launch.LaunchRequest
 import com.zeitlerit.ncassistant.ui.share.SharedContent
 import com.zeitlerit.ncassistant.ui.task.TaskScreen
 import kotlinx.coroutines.launch
@@ -69,6 +70,8 @@ import kotlinx.coroutines.launch
 fun MainScreen(
     shared: SharedContent?,
     onSharedConsumed: () -> Unit,
+    launch: LaunchRequest?,
+    onLaunchConsumed: () -> Unit,
     onOpenAbout: () -> Unit,
     onSignedOut: () -> Unit,
     viewModel: MainViewModel = hiltViewModel(),
@@ -81,6 +84,13 @@ fun MainScreen(
         if (shared != null && state.taskTypes.isNotEmpty()) {
             viewModel.onShared(shared)
             onSharedConsumed()
+        }
+    }
+    LaunchedEffect(launch, state.taskTypes) {
+        if (launch != null && state.taskTypes.isNotEmpty()) {
+            viewModel.onLaunch(launch)
+            onLaunchConsumed()
+            drawerState.close()
         }
     }
     val context = LocalContext.current
@@ -203,7 +213,12 @@ private fun MainContent(
     openDrawer: () -> Unit,
 ) {
     when {
-        selected?.isChat == true -> ChatScreen(onOpenDrawer = openDrawer)
+        selected?.isChat == true ->
+            ChatScreen(
+                onOpenDrawer = openDrawer,
+                startNew = state.newConversation,
+                onStartedNew = viewModel::consumeNewConversation,
+            )
         selected != null ->
             TaskScreen(
                 type = selected,
