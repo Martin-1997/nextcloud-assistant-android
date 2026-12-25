@@ -25,6 +25,7 @@ jobs:
     timeout-minutes: 60
     env:
       NC_VERSION: 35
+      GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
       ARGS: >-
         -Pandroid.testInstrumentationRunnerArguments.ncUrl=http://10.0.2.2:18081
         -Pandroid.testInstrumentationRunnerArguments.ncUser=testuser
@@ -56,7 +57,10 @@ jobs:
 
       # Before the emulator starts, so that they don't compete for memory.
       - name: Build APKs
-        run: ./gradlew :app:assembleNonMinifiedRelease :app:assembleBenchmarkRelease :baselineprofile:assembleNonMinifiedRelease :baselineprofile:assembleBenchmarkRelease
+        # One variant after the other: together they need more than the usual heap.
+        run: |
+          ./gradlew :app:assembleNonMinifiedRelease :baselineprofile:assembleNonMinifiedRelease
+          ./gradlew :app:assembleBenchmarkRelease :baselineprofile:assembleBenchmarkRelease
 
       - name: Generate the profile and measure the startup
         uses: reactivecircus/android-emulator-runner@v2
