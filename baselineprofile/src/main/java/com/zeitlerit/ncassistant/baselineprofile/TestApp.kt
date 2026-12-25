@@ -8,11 +8,13 @@ import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
 const val APP_ID = "com.zeitlerit.ncassistant"
 private const val TIMEOUT_MILLIS = 30_000L
+private const val MAX_TEXT_LENGTH = 80
 
 /**
  * An account on the test server (docker/), from the same instrumentation
@@ -61,7 +63,16 @@ private fun MacrobenchmarkScope.login(extras: String) {
 }
 
 fun MacrobenchmarkScope.waitFor(selector: BySelector): UiObject2 =
-    checkNotNull(device.wait(Until.findObject(selector), TIMEOUT_MILLIS)) { "Not found: $selector" }
+    checkNotNull(device.wait(Until.findObject(selector), TIMEOUT_MILLIS)) {
+        "Not found: $selector. ${visibleTexts()}"
+    }
+
+/** What is on the screen, to understand a failure in CI. */
+fun MacrobenchmarkScope.visibleTexts(): String {
+    val hierarchy = ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString()
+    val texts = Regex("""(?:text|content-desc)="([^"]+)"""").findAll(hierarchy).map { it.groupValues[1].take(MAX_TEXT_LENGTH) }
+    return "On screen: ${texts.toList()}"
+}
 
 val openMenu: BySelector = By.desc("Open menu")
 val textInput: BySelector = By.clazz("android.widget.EditText")
