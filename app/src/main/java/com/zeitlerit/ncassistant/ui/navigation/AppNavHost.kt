@@ -2,6 +2,7 @@ package com.zeitlerit.ncassistant.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.navigation.NavController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -19,6 +20,8 @@ object Routes {
 @Composable
 fun AppNavHost(
     isLoggedIn: Boolean,
+    /** Whether an account is signed in right now ([isLoggedIn] is the state at the start). */
+    hasAccount: () -> Boolean,
     sessionExpired: Boolean,
     onLoggedIn: () -> Unit,
     shared: SharedContent?,
@@ -28,7 +31,7 @@ fun AppNavHost(
     // The server rejected the stored credentials and the session was ended (see SessionMonitor).
     LaunchedEffect(sessionExpired) {
         if (sessionExpired && navController.currentDestination?.route != Routes.LOGIN) {
-            navController.navigate(Routes.LOGIN) { popUpTo(navController.graph.id) { inclusive = true } }
+            navController.startOver(Routes.LOGIN)
         }
     }
     NavHost(navController = navController, startDestination = if (isLoggedIn) Routes.MAIN else Routes.LOGIN) {
@@ -37,8 +40,18 @@ fun AppNavHost(
                 sessionExpired = sessionExpired,
                 onLoginSuccess = {
                     onLoggedIn()
-                    navController.navigate(Routes.MAIN) { popUpTo(Routes.LOGIN) { inclusive = true } }
+                    navController.startOver(Routes.MAIN)
                 },
+                // Adding an account, or one of several was signed out: the others are still there.
+                onCancel =
+                    if (hasAccount()) {
+                        {
+                            onLoggedIn()
+                            navController.startOver(Routes.MAIN)
+                        }
+                    } else {
+                        null
+                    },
             )
         }
         composable(Routes.MAIN) {
@@ -46,9 +59,8 @@ fun AppNavHost(
                 shared = shared,
                 onSharedConsumed = onSharedConsumed,
                 onOpenAbout = { navController.navigate(Routes.ABOUT) },
-                onSignedOut = {
-                    navController.navigate(Routes.LOGIN) { popUpTo(Routes.MAIN) { inclusive = true } }
-                },
+                onAddAccount = { navController.navigate(Routes.LOGIN) },
+                onAccountChanged = { navController.startOver(if (hasAccount()) Routes.MAIN else Routes.LOGIN) },
             )
         }
         composable(Routes.ABOUT) {
@@ -56,3 +68,6 @@ fun AppNavHost(
         }
     }
 }
+
+/** Replaces the whole back stack, so that no screen or view model of another account survives. */
+private fun NavController.startOver(route: String) = navigate(route) { popUpTo(graph.id) { inclusive = true } }

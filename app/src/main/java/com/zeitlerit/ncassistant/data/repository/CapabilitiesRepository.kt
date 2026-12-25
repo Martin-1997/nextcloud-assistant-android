@@ -29,32 +29,63 @@ class CapabilitiesRepository
         private val _serverInfo = MutableStateFlow<ServerInfo?>(null)
         val serverInfo: StateFlow<ServerInfo?> = _serverInfo.asStateFlow()
 
+        // Guarded by [lock]: values of the accounts that were active earlier in this process, by account ID.
+        private val known = mutableMapOf<String, Pair<ServerInfo?, ServerThemeColors?>>()
+        private var shownAccountId: String? = null
+        private val lock = Any()
+
+        /**
+         * Shows the values of another account: the last known ones, if any, until the next
+         * [refresh]. Never leaves another server's colors or features in place.
+         */
+        fun showAccount(accountId: String) {
+            synchronized(lock) {
+                val previous = shownAccountId
+                if (previous == accountId) return
+                shownAccountId = accountId
+                if (previous != null) known[previous] = _serverInfo.value to _colors.value
+                // The first account after the start or a sign-out: there is nothing of another one to replace.
+                val values = known[accountId] ?: if (previous == null) return else null to null
+                _serverInfo.value = values.first
+                _colors.value = values.second
+            }
+        }
+
         /**
          * Reads theming and the server / Assistant versions. Best-effort: on
          * failure the static Nextcloud-blue fallback stays and features stay off.
          */
         suspend fun refresh() {
+            val accountId = synchronized(lock) { shownAccountId }
             val data = runCatching { api.capabilities().ocs.data }.getOrNull() ?: return
             val assistant = data.capabilities.assistant
             val assistantVersion = AppVersion.parse(assistant?.version)
-            update(
+            val info =
                 ServerInfo(
                     serverMajor = data.version?.major,
                     assistantVersion = assistantVersion,
                     assistantEnabled = assistantVersion != null && assistant?.enabled != false,
-                ),
-            )
+                )
             val theming = data.capabilities.theming
-            val primaryHex = theming?.color ?: return
-            _colors.value = ServerThemeColors(primaryHex, theming.colorText ?: "#FFFFFF", theming.name)
+            synchronized(lock) {
+                // The user switched accounts meanwhile: this may be the other server's answer.
+                if (shownAccountId != accountId) return
+                _serverInfo.value = info
+                theming?.color?.let { _colors.value = ServerThemeColors(it, theming.colorText ?: "#FFFFFF", theming.name) }
+            }
         }
 
         internal fun update(info: ServerInfo?) {
             _serverInfo.value = info
         }
 
+        /** Forgets the shown account (sign-out). */
         fun clear() {
-            _colors.value = null
-            _serverInfo.value = null
+            synchronized(lock) {
+                shownAccountId?.let(known::remove)
+                shownAccountId = null
+                _colors.value = null
+                _serverInfo.value = null
+            }
         }
     }

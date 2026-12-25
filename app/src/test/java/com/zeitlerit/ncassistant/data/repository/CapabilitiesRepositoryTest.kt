@@ -6,6 +6,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -46,5 +47,27 @@ class CapabilitiesRepositoryTest {
                     .enabledFeatures
                     .isNotEmpty(),
             )
+        }
+
+    @Test
+    fun `switching accounts never shows the other server's values`() =
+        runBlocking {
+            server.enqueue("GET /ocs/v2.php/cloud/capabilities", capabilities("""{"version":"4.2.0","enabled":true}"""))
+            val repo = CapabilitiesRepository(server.api)
+            repo.showAccount("alice")
+            repo.refresh()
+
+            repo.showAccount("bob")
+            assertNull(repo.serverInfo.value)
+            assertNull(repo.colors.value)
+
+            repo.showAccount("alice")
+            assertEquals("#00679e", repo.colors.value?.primaryHex)
+            assertEquals(35, repo.serverInfo.value?.serverMajor)
+
+            // Signed out: nothing is remembered.
+            repo.clear()
+            repo.showAccount("alice")
+            assertNull(repo.colors.value)
         }
 }

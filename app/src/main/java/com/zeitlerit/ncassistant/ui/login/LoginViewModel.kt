@@ -79,7 +79,7 @@ class LoginViewModel
                         is SsoEvent.AccountPicked -> {
                             loginJob?.cancel()
                             authRepository.completeSsoLogin(event.credentials)
-                            capabilitiesRepository.refresh()
+                            loadCapabilities()
                             uiState = LoginUiState.Success
                         }
                         is SsoEvent.Error -> uiState = LoginUiState.Error(UiText.Raw(event.message))
@@ -151,12 +151,17 @@ class LoginViewModel
             uiState =
                 when (result) {
                     is LoginFlowResult.Success -> {
-                        capabilitiesRepository.refresh()
+                        loadCapabilities()
                         LoginUiState.Success
                     }
                     is LoginFlowResult.TimedOut -> LoginUiState.Error(UiText.Res(R.string.login_error_timeout))
                     is LoginFlowResult.Error -> LoginUiState.Error(UiText.Raw(result.message))
                 }
+        }
+
+        private suspend fun loadCapabilities() {
+            authRepository.currentCredentials()?.let { capabilitiesRepository.showAccount(it.accountId) }
+            capabilitiesRepository.refresh()
         }
 
         private fun clearPendingLogin() {

@@ -9,6 +9,8 @@
     <string name="login_waiting_for_browser">Conclua o login no seu navegador…</string>
     <string name="login_session_expired">Sua sessão foi encerrada: a senha do aplicativo foi revogada ou a conta foi removida. Faça login novamente.</string>
     <string name="share_unsupported_file">Nenhuma tarefa neste servidor pode processar este arquivo</string>
+    <string name="accounts">Contas</string>
+    <string name="add_account">Adicionar conta</string>
     <string name="login_unencrypted_warning">Este endereço usa http://: sua senha e tudo o que você enviar trafegariam sem criptografia pela internet. Use https://, a menos que o servidor esteja na sua rede local.</string>
     <string name="login_unencrypted_continue">Entrar sem criptografia</string>
     <string name="common_retry">Tentar novamente</string>

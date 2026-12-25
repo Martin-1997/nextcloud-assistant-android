@@ -131,4 +131,17 @@ class AuthRepositoryTest {
     private companion object {
         const val LARGE_POLL_BUDGET = 1_000
     }
+
+    @Test
+    fun `signing out of one SSO account keeps the others`() {
+        val alice = Credentials("https://a.example.com", "alice", "t", isSso = true, ssoAccountName = "alice@a.example.com")
+        val bob = Credentials("https://b.example.com", "bob", "t", isSso = true, ssoAccountName = "bob@b.example.com")
+        credentialStore.save(alice)
+        credentialStore.save(bob)
+
+        repository.signOut()
+
+        assertEquals(listOf<String?>("bob@b.example.com"), ssoAccountManager.removed)
+        assertEquals(alice, repository.currentCredentials())
+    }
 }

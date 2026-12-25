@@ -25,6 +25,7 @@ All AI processing happens on your own Nextcloud server, using the providers your
 - "Share → Nextcloud Assistant" from any app
 - Login like the Nextcloud Files app: **Login Flow v2** or **SSO with the Files app account**
 - Server theming color
+- Several accounts, switched in the navigation drawer
 
 Requirements: a Nextcloud that is still in maintenance — **Nextcloud 33 to 35** — with the
 Assistant app, and at least one TaskProcessing provider. Older servers get a warning banner.

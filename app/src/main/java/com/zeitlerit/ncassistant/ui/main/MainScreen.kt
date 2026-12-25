@@ -70,7 +70,9 @@ fun MainScreen(
     shared: SharedContent?,
     onSharedConsumed: () -> Unit,
     onOpenAbout: () -> Unit,
-    onSignedOut: () -> Unit,
+    onAddAccount: () -> Unit,
+    /** Another account is active now, or none: everything on screen belongs to the old one. */
+    onAccountChanged: () -> Unit,
     viewModel: MainViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -101,13 +103,13 @@ fun MainScreen(
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.padding(start = 28.dp, top = 24.dp, end = 16.dp),
                     )
-                    val account = listOfNotNull(state.userDisplayName, state.serverUrl?.removePrefix("https://")).joinToString(" · ")
-                    Text(
-                        account,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 28.dp, end = 16.dp, bottom = 16.dp),
+                    AccountSwitcher(
+                        state = state,
+                        onSwitch = { id -> viewModel.switchAccount(id, onAccountChanged) },
+                        onAddAccount = {
+                            scope.launch { drawerState.close() }
+                            onAddAccount()
+                        },
                     )
                     state.groupedTaskTypes.forEach { (category, types) ->
                         if (category != null && state.groupedTaskTypes.size > 1) {
@@ -146,7 +148,7 @@ fun MainScreen(
                         icon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null) },
                         label = { Text(stringResource(R.string.sign_out)) },
                         selected = false,
-                        onClick = { viewModel.signOut(onSignedOut) },
+                        onClick = { viewModel.signOut(onAccountChanged) },
                         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                     )
                     Spacer(Modifier.height(16.dp))
