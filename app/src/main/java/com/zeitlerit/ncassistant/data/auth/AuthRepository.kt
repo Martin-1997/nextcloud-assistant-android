@@ -2,6 +2,7 @@ package com.zeitlerit.ncassistant.data.auth
 
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 import com.zeitlerit.ncassistant.data.local.CachedFiles
+import com.zeitlerit.ncassistant.data.local.TaskShortcuts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -40,17 +41,20 @@ class AuthRepository
         private val credentialStore: CredentialStorage,
         private val ssoManager: SsoAccountManager,
         private val cachedFiles: CachedFiles = CachedFiles.None,
+        private val taskShortcuts: TaskShortcuts = TaskShortcuts.None,
     ) {
         fun currentCredentials(): Credentials? = credentialStore.load()
 
         /**
-         * Clears the stored credentials, the SSO library's committed account and the
-         * cached files of this account (opened/shared task outputs, recordings).
+         * Clears the stored credentials, the SSO library's committed account, the
+         * cached files of this account (opened/shared task outputs, recordings)
+         * and the launcher shortcuts for its task types.
          */
         fun signOut() {
             credentialStore.clear()
             ssoManager.clearAccount()
             runCatching { cachedFiles.deleteAll() }
+            runCatching { taskShortcuts.clear() }
         }
 
         /** Stores an account picked through the Files app (see [Credentials.isSso]). */
