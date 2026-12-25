@@ -42,12 +42,17 @@ class RecordLaunchTest {
     fun theAliasIsVisibleWhenTheAppIsAlreadyOpen() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             assertEquals(MainActivity::class.java.name, scenario.receivedComponent())
+            lateinit var original: Intent
+            scenario.onActivity { original = it.intent }
 
             context.startActivity(LaunchRequest.RecordSpeech.toIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
             val end = System.currentTimeMillis() + TIMEOUT
             while (scenario.receivedComponent() != LaunchRequest.RECORD_ACTIVITY && System.currentTimeMillis() < end) Thread.sleep(100)
-            assertEquals(LaunchRequest.RECORD_ACTIVITY, scenario.receivedComponent())
+            val received = scenario.receivedComponent()
+            // ActivityScenario recognizes "its" activity by the intent, and could not close it otherwise.
+            scenario.onActivity { it.intent = original }
+            assertEquals(LaunchRequest.RECORD_ACTIVITY, received)
         }
     }
 
