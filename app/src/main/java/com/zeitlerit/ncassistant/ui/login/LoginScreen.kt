@@ -140,15 +140,24 @@ private fun ServerUrlForm(viewModel: LoginViewModel) {
                 ),
             modifier = Modifier.fillMaxWidth(),
         )
+        if (viewModel.unencryptedWarning) {
+            Text(
+                text = stringResource(R.string.login_unencrypted_warning),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+        }
         Button(
-            onClick = viewModel::startLogin,
+            onClick = { viewModel.startLogin(allowUnencrypted = viewModel.unencryptedWarning) },
             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = NcBlue),
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .padding(top = 16.dp),
         ) {
-            Text(stringResource(R.string.login_continue))
+            Text(stringResource(if (viewModel.unencryptedWarning) R.string.login_unencrypted_continue else R.string.login_continue))
         }
     }
 }

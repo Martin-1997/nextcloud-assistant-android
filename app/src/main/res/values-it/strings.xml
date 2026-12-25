@@ -9,6 +9,8 @@
     <string name="login_waiting_for_browser">Completa l\'accesso nel browser…</string>
     <string name="login_session_expired">La sessione è terminata: la password dell\'app è stata revocata o l\'account è stato rimosso. Accedi di nuovo.</string>
     <string name="share_unsupported_file">Nessuna attività su questo server può elaborare questo file</string>
+    <string name="login_unencrypted_warning">Questo indirizzo usa http://: la password e tutto ciò che invii viaggerebbero su Internet senza cifratura. Usa https:// a meno che il server non sia nella tua rete locale.</string>
+    <string name="login_unencrypted_continue">Accedi senza cifratura</string>
     <string name="common_retry">Riprova</string>
     <string name="about_title">Informazioni</string>
     <string name="about_version">Versione %1$s (%2$d)</string>

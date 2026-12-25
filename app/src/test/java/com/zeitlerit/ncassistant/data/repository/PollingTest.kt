@@ -67,6 +67,8 @@ class PollingTest {
             val repository = TaskRepository(server.api) { backToForeground.await() }
 
             val states = async { repository.observe(7, intervalMillis = 1).toList() }
+            // Wait for the first poll (slow CI machines), then make sure no second one follows.
+            withTimeout(5_000) { while (server.requestsTo(route).isEmpty()) delay(10) }
             delay(300)
             assertEquals("no poll while in the background", 1, server.requestsTo(route).size)
 
