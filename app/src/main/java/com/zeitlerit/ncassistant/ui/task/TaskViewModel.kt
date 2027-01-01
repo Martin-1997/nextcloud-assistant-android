@@ -7,7 +7,7 @@ import com.zeitlerit.ncassistant.R
 import com.zeitlerit.ncassistant.data.api.userMessage
 import com.zeitlerit.ncassistant.data.local.LocalFile
 import com.zeitlerit.ncassistant.data.local.LocalFileAccess
-import com.zeitlerit.ncassistant.data.local.LocalFiles
+import com.zeitlerit.ncassistant.data.local.OutputFileActions
 import com.zeitlerit.ncassistant.data.local.VoiceRecorder
 import com.zeitlerit.ncassistant.data.repository.CapabilitiesRepository
 import com.zeitlerit.ncassistant.data.repository.TaskRepository
@@ -76,6 +76,7 @@ class TaskViewModel
         private val localFiles: LocalFileAccess,
         private val recorder: VoiceRecorder,
         private val capabilities: CapabilitiesRepository,
+        private val outputFiles: OutputFileActions = OutputFileActions(repository, localFiles),
     ) : ViewModel() {
         private val _state = MutableStateFlow(TaskUiState())
         val state: StateFlow<TaskUiState> = _state.asStateFlow()
@@ -371,46 +372,23 @@ class TaskViewModel
         suspend fun preview(
             taskId: Long,
             fileId: Long,
-        ): ByteArray? = runCatching { repository.outputFilePreview(taskId, fileId) }.getOrNull()
+        ): ByteArray? = outputFiles.preview(taskId, fileId)
 
         fun openOutputFile(
             taskId: Long,
             fileId: Long,
             share: Boolean,
-        ) {
-            viewModelScope.launch {
-                runCatching {
-                    repository.downloadOutputFile(taskId, fileId) { file ->
-                        // The server sends e.g. "3-157" without an extension; viewers need one.
-                        val base = file.fileName ?: "assistant-$taskId-$fileId"
-                        val name = if ('.' in base) base else base + extensionFor(file.mimeType)
-                        val mime = file.mimeType ?: LocalFiles.mimeTypeFor(name)
-                        // Streamed straight into the cache file.
-                        TaskEvent.OpenFile(localFiles.cache(name, file.content), mime, share)
-                    }
-                }.onSuccess { _events.emit(it) }
-                    .onFailure { emit(it.userMessage()) }
-            }
+        ) = launchOutputAction {
+            val file = outputFiles.download(taskId, fileId)
+            _events.emit(TaskEvent.OpenFile(file.uri, file.mimeType, share))
         }
 
         fun saveOutputFile(
             taskId: Long,
             fileId: Long,
-        ) {
-            viewModelScope.launch {
-                runCatching { repository.saveOutputFile(taskId, fileId) }
-                    .onSuccess { path ->
-                        emit(
-                            if (path !=
-                                null
-                            ) {
-                                UiText.Res(R.string.saved_to, path)
-                            } else {
-                                UiText.Res(R.string.saved_to_nextcloud)
-                            },
-                        )
-                    }.onFailure { emit(it.userMessage()) }
-            }
+        ) = launchOutputAction {
+            val path = outputFiles.saveToNextcloud(taskId, fileId)
+            emit(if (path != null) UiText.Res(R.string.saved_to, path) else UiText.Res(R.string.saved_to_nextcloud))
         }
 
         fun shareOutputFileLink(
@@ -418,12 +396,10 @@ class TaskViewModel
             fileId: Long,
             serverUrl: String,
             onLink: (String) -> Unit,
-        ) {
-            viewModelScope.launch {
-                runCatching { repository.shareOutputFile(taskId, fileId) }
-                    .onSuccess { token -> onLink("$serverUrl/index.php/s/$token") }
-                    .onFailure { emit(it.userMessage()) }
-            }
+        ) = launchOutputAction { onLink(outputFiles.createShareLink(taskId, fileId, serverUrl)) }
+
+        private fun launchOutputAction(action: suspend () -> Unit) {
+            viewModelScope.launch { runCatching { action() }.onFailure { emit(it.userMessage()) } }
         }
 
         private fun emit(text: String) = emit(UiText.Raw(text))
@@ -440,16 +416,4 @@ class TaskViewModel
         override fun onCleared() {
             recorder.cancel()
         }
-
-        private fun extensionFor(mime: String?): String =
-            when {
-                mime == null -> ""
-                mime.startsWith("image/png") -> ".png"
-                mime.startsWith("image/jpeg") -> ".jpg"
-                mime.startsWith("image/webp") -> ".webp"
-                mime.startsWith("audio/mpeg") -> ".mp3"
-                mime.startsWith("audio/wav") || mime.startsWith("audio/x-wav") -> ".wav"
-                mime.startsWith("text/plain") -> ".txt"
-                else -> ""
-            }
     }

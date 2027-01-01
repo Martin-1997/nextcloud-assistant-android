@@ -82,6 +82,15 @@ class ChatViewModel
 
         private var conversationJob: Job? = null
 
+        private val sessionList =
+            SessionListActions(
+                repository = repository,
+                state = _state,
+                scope = viewModelScope,
+                showError = { _toasts.tryEmit(it) },
+                onActiveDeleted = ::newConversation,
+            )
+
         init {
             viewModelScope.launch {
                 capabilities.serverInfo.collect { info -> _state.update { it.copy(features = info?.enabledFeatures.orEmpty()) } }
@@ -190,7 +199,7 @@ class ChatViewModel
                 if (!isActive(sessionId)) return@runInConversation
                 _state.update { it.copy(messages = it.messages + message) }
                 // Same as the web UI: the server uses the first message as title.
-                if (first) updateSessionTitle(sessionId, text)
+                if (first) sessionList.updateTitle(sessionId, text)
                 awaitAnswer(sessionId, repository.generate(sessionId))
             }
         }
@@ -267,7 +276,7 @@ class ChatViewModel
             runCatching {
                 val state = repository.sessionState(sessionId)
                 val title = state.titleTaskId?.let { repository.awaitTitle(sessionId, it) } ?: state.title
-                if (title != null) updateSessionTitle(sessionId, title)
+                if (title != null) sessionList.updateTitle(sessionId, title)
             }
         }
 
@@ -280,33 +289,6 @@ class ChatViewModel
             _state.update { it.copy(generating = false, generationTaskId = null, partialAnswer = null, queuePosition = null) }
             viewModelScope.launch {
                 runCatching { repository.cancelGeneration(taskId) }.onFailure { _toasts.tryEmit(it.userMessage()) }
-            }
-        }
-
-        // ---- Bulk deletion (Assistant 4.1+) ----------------------------------
-
-        fun toggleSessionSelection(session: ChatSession) {
-            if (!_state.value.has(Feature.ChatBulkDelete)) return
-            _state.update {
-                val ids = it.selectedSessionIds
-                it.copy(selectedSessionIds = if (session.id in ids) ids - session.id else ids + session.id)
-            }
-        }
-
-        fun clearSessionSelection() {
-            _state.update { it.copy(selectedSessionIds = emptySet()) }
-        }
-
-        fun deleteSelectedSessions() {
-            val ids = _state.value.selectedSessionIds.toList()
-            if (ids.isEmpty()) return
-            viewModelScope.launch {
-                runCatching { repository.deleteSessions(ids) }
-                    .onSuccess {
-                        val activeDeleted = _state.value.activeSessionId in ids
-                        _state.update { s -> s.copy(sessions = s.sessions.filterNot { it.id in ids }, selectedSessionIds = emptySet()) }
-                        if (activeDeleted) newConversation()
-                    }.onFailure { _toasts.tryEmit(it.userMessage()) }
             }
         }
 
@@ -353,63 +335,30 @@ class ChatViewModel
             }
         }
 
+        // ---- List of conversations ---------------------------------------------
+
         fun renameSession(
             session: ChatSession,
             title: String,
-        ) {
-            viewModelScope.launch {
-                runCatching { repository.renameSession(session.id, title) }
-                    .onSuccess { updateSessionTitle(session.id, title) }
-                    .onFailure { _toasts.tryEmit(it.userMessage()) }
-            }
-        }
+        ) = sessionList.rename(session, title)
 
         /** Let the AI summarize the conversation into a title. */
-        fun generateTitle(session: ChatSession) {
-            viewModelScope.launch {
-                runCatching { repository.generateTitle(session.id) }
-                    .onSuccess { title -> updateSessionTitle(session.id, title) }
-                    .onFailure { _toasts.tryEmit(it.userMessage()) }
-            }
-        }
+        fun generateTitle(session: ChatSession) = sessionList.generateTitle(session)
 
         /** Memories: toggle whether the assistant takes this conversation into account in all new ones. */
         fun setRemembered(
             session: ChatSession,
             remembered: Boolean,
-        ) {
-            if (!_state.value.has(Feature.ChatMemories)) return
-            updateSession(session.id) { it.copy(isRemembered = remembered) }
-            viewModelScope.launch {
-                runCatching { repository.setRemembered(session.id, remembered) }
-                    .onFailure { e ->
-                        updateSession(session.id) { it.copy(isRemembered = !remembered) }
-                        _toasts.tryEmit(e.userMessage())
-                    }
-            }
-        }
+        ) = sessionList.setRemembered(session, remembered)
 
-        fun deleteSession(session: ChatSession) {
-            viewModelScope.launch {
-                runCatching { repository.deleteSession(session.id) }
-                    .onSuccess {
-                        _state.update { it.copy(sessions = it.sessions.filterNot { s -> s.id == session.id }) }
-                        if (isActive(session.id)) newConversation()
-                    }.onFailure { _toasts.tryEmit(it.userMessage()) }
-            }
-        }
+        fun deleteSession(session: ChatSession) = sessionList.delete(session)
 
-        private fun updateSessionTitle(
-            sessionId: Long,
-            title: String,
-        ) = updateSession(sessionId) { it.copy(title = title) }
+        /** Bulk deletion (Assistant 4.1+). */
+        fun toggleSessionSelection(session: ChatSession) = sessionList.toggleSelection(session)
 
-        private fun updateSession(
-            sessionId: Long,
-            change: (ChatSession) -> ChatSession,
-        ) {
-            _state.update { s -> s.copy(sessions = s.sessions.map { if (it.id == sessionId) change(it) else it }) }
-        }
+        fun clearSessionSelection() = sessionList.clearSelection()
+
+        fun deleteSelectedSessions() = sessionList.deleteSelected()
 
         fun dismissError() {
             _state.update { it.copy(error = null) }
