@@ -1,0 +1,8 @@
+• Use several accounts and switch between them
+• Read conversations and task history offline
+• Share images, audio and documents into the app
+• Home-screen widget, Quick Settings tile and launcher shortcuts
+• 8 more languages
+• Certificates installed on the phone are trusted, with a warning before unencrypted logins
+• Safer storage of login data
+• Less battery and memory use
