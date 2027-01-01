@@ -42,6 +42,19 @@ jobs:
       - name: Unit & Robolectric UI tests
         run: ./gradlew testDebugUnitTest
 
+      - name: Coverage report (Kover)
+        run: ./gradlew koverXmlReportDebug koverHtmlReportDebug
+
+      # Shown on the run's summary page; warns below the threshold but never fails the build.
+      - name: Coverage summary
+        run: python3 scripts/coverage-summary.py app/build/reports/kover/reportDebug.xml --warn-below 50 >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: app/build/reports/kover/
+
       - name: Assemble debug APK
         run: ./gradlew assembleDebug
 

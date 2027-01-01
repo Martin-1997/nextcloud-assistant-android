@@ -55,6 +55,7 @@ Requires **JDK 21** (the Markdown renderer is compiled for Java 21, which the JV
 ./gradlew assembleDebug          # build
 ./gradlew ktlintCheck detekt lintDebug
 ./gradlew testDebugUnitTest      # unit + Robolectric UI tests
+./gradlew koverHtmlReportDebug   # their code coverage (app/build/reports/kover)
 ```
 
 ### Local Nextcloud test instance

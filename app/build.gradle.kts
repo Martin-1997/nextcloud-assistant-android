@@ -10,6 +10,7 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.detekt)
     alias(libs.plugins.play.publisher)
+    alias(libs.plugins.kover)
 }
 
 // Release signing is optional at configuration time: keystore.properties is
@@ -143,6 +144,36 @@ androidComponents {
 detekt {
     buildUponDefaultConfig = true
     config.setFrom(files("$rootDir/config/detekt/detekt.yml"))
+}
+
+// Coverage of the JVM tests: ./gradlew koverHtmlReportDebug (app/build/reports/kover).
+kover {
+    currentProject {
+        instrumentation {
+            // Only the app itself: instrumenting Android and Compose too makes the
+            // Robolectric tests so slow that they run into idle timeouts.
+            includedClasses.add("com.zeitlerit.ncassistant.*")
+        }
+    }
+    reports {
+        filters {
+            excludes {
+                // Generated code (Hilt/Dagger, Compose, serialization, BuildConfig) says nothing about our tests.
+                classes(
+                    "*.BuildConfig",
+                    "*ComposableSingletons*",
+                    "*_*Factory*",
+                    "*_HiltModules*",
+                    "*_MembersInjector",
+                    "*_GeneratedInjector",
+                    "*Hilt_*",
+                    "*\$\$serializer",
+                    "dagger.hilt.*",
+                    "hilt_aggregated_deps.*",
+                )
+            }
+        }
+    }
 }
 
 // Play publishing is opt-in: play-service-account.json is gitignored and only
