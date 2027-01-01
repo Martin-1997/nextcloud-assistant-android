@@ -10,9 +10,9 @@ naming:
   FunctionNaming:
     excludes: ['**/ui/**', '**/test/**', '**/androidTest/**']
   # Several files intentionally group one primary type with closely related
-  # top-level declarations (e.g. DateRangePresets.kt holds the data class,
-  # the preset list, and the resolver function together) rather than
-  # splitting into one file per declaration.
+  # top-level declarations (e.g. TaskRepository.kt also holds DownloadedFile
+  # and parseContentDispositionFileName) rather than splitting into one file
+  # per declaration.
   MatchingDeclarationName:
     active: false
 
