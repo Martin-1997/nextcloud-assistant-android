@@ -44,12 +44,21 @@ private const val MAX_PLAIN_ERROR_LENGTH = 300
 
 private fun JsonPrimitive.contentOrNullSafe(): String? = if (isString) content else null
 
-/** Maps any exception from the network layer to a message suitable for the UI. */
+/**
+ * Maps any exception from the network layer to a message suitable for the UI.
+ * Can be called repeatedly: `MutableStateFlow.update` runs its block again if
+ * the state changed meanwhile, so the error body is only peeked at, not consumed.
+ */
 fun Throwable.userMessage(): String =
     when (this) {
         is ApiException -> message ?: "Request failed"
         is HttpException ->
-            response()?.errorBody()?.string()?.let(::extractServerError)
+            response()
+                ?.errorBody()
+                ?.source()
+                ?.peek()
+                ?.readUtf8()
+                ?.let(::extractServerError)
                 ?: "Request failed (HTTP ${code()})"
         is IOException -> "Network error: ${message ?: "server not reachable"}"
         else -> message ?: javaClass.simpleName

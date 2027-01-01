@@ -1,8 +1,11 @@
 package com.zeitlerit.ncassistant.data.api
 
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import retrofit2.HttpException
+import retrofit2.Response
 
 class ApiResultTest {
     @Test
@@ -42,5 +45,13 @@ class ApiResultTest {
     fun `plain text and empty bodies`() {
         assertEquals("Bad gateway", extractServerError("Bad gateway"))
         assertNull(extractServerError(""))
+    }
+
+    @Test
+    fun `the server's message can be read more than once`() {
+        val error = HttpException(Response.error<Unit>(503, """{"error":"maintenance"}""".toResponseBody()))
+
+        assertEquals("maintenance", error.userMessage())
+        assertEquals("maintenance", error.userMessage())
     }
 }
