@@ -1,5 +1,7 @@
 package com.zeitlerit.ncassistant.data.auth
 
+import kotlinx.serialization.Serializable
+
 /**
  * Server URL is stored without a trailing slash.
  *
@@ -14,6 +16,7 @@ package com.zeitlerit.ncassistant.data.auth
  * routes requests through [com.zeitlerit.ncassistant.data.network.SsoNetworkClient]
  * instead of Basic Auth whenever this is true.
  */
+@Serializable
 data class Credentials(
     val serverUrl: String,
     val username: String,
