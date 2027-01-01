@@ -12,6 +12,7 @@
     <string name="widget_description">Eine Unterhaltung beginnen oder Sprache aufnehmen und transkribieren</string>
     <string name="accounts">Konten</string>
     <string name="add_account">Konto hinzufügen</string>
+    <string name="offline_notice">Offline: Gespeicherte Inhalte werden angezeigt</string>
     <string name="login_unencrypted_warning">Diese Adresse verwendet http://: Dein Passwort und alles, was du sendest, würden unverschlüsselt über das Internet übertragen. Verwende https://, außer der Server ist in deinem lokalen Netzwerk.</string>
     <string name="login_unencrypted_continue">Ohne Verschlüsselung anmelden</string>
     <string name="common_retry">Erneut versuchen</string>

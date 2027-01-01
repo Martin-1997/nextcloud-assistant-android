@@ -28,6 +28,7 @@ All AI processing happens on your own Nextcloud server, using the providers your
 - Login like the Nextcloud Files app: **Login Flow v2** or **SSO with the Files app account**
 - Server theming color
 - Several accounts, switched in the navigation drawer
+- Offline: conversations and results that were loaded before stay readable
 
 Requirements: a Nextcloud that is still in maintenance — **Nextcloud 33 to 35** — with the
 Assistant app, and at least one TaskProcessing provider. Older servers get a warning banner.
@@ -46,6 +47,7 @@ data/api        Retrofit API (core TaskProcessing, Assistant OCS API, chat API) 
 data/auth       Login Flow v2, Files-app SSO, credential storage (encrypted with an Android Keystore key)
 data/network    AuthInterceptor (server URL + Basic auth), SSO request relay
 data/repository TaskRepository, ChatRepository, CapabilitiesRepository (theming colors, server features)
+data/cache      Offline copy of sessions, messages, task history (Room)
 domain          Task types/shapes, dynamic form model, chat models
 ui              Compose screens (login, main drawer, task, chat, about)
 ```

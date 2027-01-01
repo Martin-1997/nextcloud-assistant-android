@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 
 data class ChatUiState(
@@ -50,6 +51,8 @@ data class ChatUiState(
     val queuePosition: Int? = null,
     /** Conversations selected for bulk deletion (Assistant 4.1+). */
     val selectedSessionIds: Set<Long> = emptySet(),
+    /** The server can't be reached: what is shown was saved earlier and is read-only. */
+    val offline: Boolean = false,
 ) {
     fun has(feature: Feature) = feature in features
 
@@ -58,7 +61,7 @@ data class ChatUiState(
     /** Nothing is open and the user hasn't started anything, so a session may be auto-opened. */
     val isIdleWithoutConversation: Boolean get() = activeSessionId == null && !userStartedNew && !generating
 
-    val canSend: Boolean get() = input.isNotBlank() && !generating && !messagesLoading
+    val canSend: Boolean get() = input.isNotBlank() && !generating && !messagesLoading && !offline
 }
 
 /**
@@ -105,14 +108,38 @@ class ChatViewModel
 
         fun loadSessions(selectFirst: Boolean = false) {
             viewModelScope.launch {
+                // Show the saved list at once and refresh it in the background.
+                if (_state.value.sessions.isEmpty()) {
+                    repository.cachedSessions().takeIf { it.isNotEmpty() }?.let { showSessions(it, selectFirst) }
+                }
                 runCatching { repository.sessions() }
-                    .onSuccess { sessions ->
-                        _state.update { it.copy(sessions = sessions, sessionsLoading = false) }
-                        if (selectFirst && _state.value.isIdleWithoutConversation) {
-                            sessions.firstOrNull()?.let { openSession(it.id) }
+                    .onSuccess {
+                        _state.update { s -> s.copy(offline = false) }
+                        showSessions(it, selectFirst)
+                    }.onFailure { e ->
+                        _state.update {
+                            if (e is IOException && it.sessions.isNotEmpty()) {
+                                it.copy(sessionsLoading = false, offline = true)
+                            } else {
+                                it.copy(sessionsLoading = false, error = e.userMessage())
+                            }
                         }
-                    }.onFailure { e -> _state.update { it.copy(sessionsLoading = false, error = e.userMessage()) } }
+                    }
             }
+        }
+
+        private fun showSessions(
+            sessions: List<ChatSession>,
+            selectFirst: Boolean,
+        ) {
+            _state.update { it.copy(sessions = sessions, sessionsLoading = false) }
+            if (selectFirst && _state.value.isIdleWithoutConversation) sessions.firstOrNull()?.let { openSession(it.id) }
+        }
+
+        /** Try to reach the server again after [ChatUiState.offline]. */
+        fun reconnect() {
+            loadSessions(selectFirst = true)
+            _state.value.activeSessionId?.let(::openSession)
         }
 
         fun onInputChange(text: String) {
@@ -151,6 +178,9 @@ class ChatViewModel
             conversationJob =
                 viewModelScope.launch {
                     try {
+                        // Still "loading" while these are shown, so nothing can be sent before the refresh.
+                        val cached = repository.cachedMessages(sessionId)
+                        if (isActive(sessionId)) _state.update { it.copy(messages = cached) }
                         val messages = repository.messages(sessionId)
                         val sessionState = repository.sessionState(sessionId)
                         if (!isActive(sessionId)) return@launch
@@ -158,6 +188,7 @@ class ChatViewModel
                             it.copy(
                                 messages = messages,
                                 messagesLoading = false,
+                                offline = false,
                                 pendingActions = sessionState.pendingActions,
                             )
                         }
@@ -168,9 +199,20 @@ class ChatViewModel
                     } catch (
                         @Suppress("TooGenericExceptionCaught") e: Exception,
                     ) {
-                        if (isActive(sessionId)) _state.update { it.copy(messagesLoading = false, error = e.userMessage()) }
+                        if (isActive(sessionId)) onLoadFailed(e)
                     }
                 }
+        }
+
+        /** Without a connection the saved messages stay, marked as offline. Anything else is shown as an error. */
+        private fun onLoadFailed(e: Exception) {
+            _state.update {
+                if (e is IOException && it.messagesLoading && it.sessions.isNotEmpty()) {
+                    it.copy(messagesLoading = false, offline = true)
+                } else {
+                    it.copy(messagesLoading = false, error = e.userMessage())
+                }
+            }
         }
 
         private fun isActive(sessionId: Long) = _state.value.activeSessionId == sessionId
@@ -178,7 +220,7 @@ class ChatViewModel
         fun send() {
             val s = _state.value
             val text = s.input.trim()
-            if (text.isEmpty() || s.generating || s.messagesLoading) return
+            if (text.isEmpty() || !s.canSend) return
             val startedIn = s.activeSessionId
             _state.update { it.copy(input = "", generating = true, error = null, lastAgencyConfirm = null) }
             runInConversation(onError = { e ->
