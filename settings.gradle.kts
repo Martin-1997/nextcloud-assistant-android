@@ -20,3 +20,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "NextcloudAssistant"
 include(":app")
+// Generates app/src/release/generated/baselineProfiles and benchmarks the startup.
+include(":baselineprofile")

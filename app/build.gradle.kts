@@ -11,6 +11,7 @@ plugins {
     alias(libs.plugins.detekt)
     alias(libs.plugins.play.publisher)
     alias(libs.plugins.kover)
+    alias(libs.plugins.baselineprofile)
 }
 
 // Release signing is optional at configuration time: keystore.properties is
@@ -129,10 +130,16 @@ kotlin {
     }
 }
 
-// app-release.apk -> NC-Assistant-<version>-release.apk, so a GitHub Release
-// attachment is identifiable on its own.
 androidComponents {
     onVariants { variant ->
+        // The build types the baseline profile plugin derives from release get a way for
+        // the generator to sign in, which release itself never has.
+        if (variant.buildType in listOf("nonMinifiedRelease", "benchmarkRelease")) {
+            variant.sources.manifests.addStaticManifestFile("src/benchmark/AndroidManifest.xml")
+            variant.sources.kotlin?.addStaticSourceDirectory("src/benchmark/java")
+        }
+        // app-release.apk -> NC-Assistant-<version>-release.apk, so a GitHub Release
+        // attachment is identifiable on its own.
         variant.outputs.forEach { output ->
             if (output is com.android.build.api.variant.impl.VariantOutputImpl) {
                 output.outputFileName.set("NC-Assistant-${android.defaultConfig.versionName}-${variant.buildType}.apk")
@@ -180,6 +187,13 @@ kover {
     }
 }
 
+// The generated profile is committed, so that normal builds (and F-Droid's
+// reproducible ones) only package it and never need a device.
+baselineProfile {
+    saveInSrc = true
+    automaticGenerationDuringBuild = false
+}
+
 // Play publishing is opt-in: play-service-account.json is gitignored and only
 // written by release.yml's publish-play-store job.
 val playServiceAccountFile = rootProject.file("play-service-account.json")
@@ -204,6 +218,9 @@ dependencies {
     // Only for LegacyCredentialReader (credentials stored by versions up to 0.2.0).
     implementation(libs.tink.android)
     implementation(libs.nextcloud.sso)
+    // Installs the baseline profile for installs that don't come from Google Play.
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     implementation(platform(libs.compose.bom))
