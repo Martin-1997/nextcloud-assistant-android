@@ -10,6 +10,8 @@
     <string name="login_session_expired">Сеанс завершён: пароль приложения отозван или учётная запись удалена. Войдите снова.</string>
     <string name="share_unsupported_file">Ни одна задача на этом сервере не может обработать этот файл</string>
     <string name="task_type_unavailable">Эта задача недоступна на этом сервере</string>
+    <string name="record_and_transcribe">Записать и расшифровать</string>
+    <string name="widget_description">Начните чат или запишите речь для расшифровки</string>
     <string name="login_unencrypted_warning">Этот адрес использует http://: ваш пароль и всё, что вы отправляете, будут передаваться через интернет без шифрования. Используйте https://, если сервер не находится в вашей локальной сети.</string>
     <string name="login_unencrypted_continue">Войти без шифрования</string>
     <string name="common_retry">Попробовать снова</string>

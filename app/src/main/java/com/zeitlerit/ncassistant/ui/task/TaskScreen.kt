@@ -60,6 +60,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zeitlerit.ncassistant.R
 import com.zeitlerit.ncassistant.domain.FieldValue
+import com.zeitlerit.ncassistant.domain.ShapeType
 import com.zeitlerit.ncassistant.domain.Task
 import com.zeitlerit.ncassistant.domain.TaskStatus
 import com.zeitlerit.ncassistant.domain.TaskType
@@ -75,6 +76,9 @@ fun TaskScreen(
     shared: SharedContent?,
     onSharedConsumed: () -> Unit,
     onOpenDrawer: () -> Unit,
+    /** Start recording into the first audio field, asking for the permission if needed. */
+    startRecording: Boolean = false,
+    onStartedRecording: () -> Unit = {},
     viewModel: TaskViewModel = hiltViewModel(key = "task-${type.id}"),
 ) {
     LaunchedEffect(type) { viewModel.bind(type) }
@@ -161,6 +165,8 @@ fun TaskScreen(
             )
         }
 
+    val firstAudioField = type.inputs.firstOrNull { it.type.elementType == ShapeType.Audio }?.key
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -200,6 +206,8 @@ fun TaskScreen(
                     isBusy = field.key in state.busyFields,
                     isRecording = state.recordingField == field.key,
                     actions = fieldActions,
+                    autoRecord = startRecording && state.type?.id == type.id && field.key == firstAudioField,
+                    onAutoRecord = onStartedRecording,
                 )
             }
             if (type.optionalInputs.isNotEmpty()) {

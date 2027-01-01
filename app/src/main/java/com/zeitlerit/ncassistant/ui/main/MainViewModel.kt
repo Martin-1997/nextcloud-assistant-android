@@ -35,6 +35,8 @@ data class MainUiState(
     val shareError: UiText? = null,
     /** The app was opened to start a new conversation. */
     val newConversation: Boolean = false,
+    /** The app was opened to record: start as soon as the selected task is shown. */
+    val startRecording: Boolean = false,
 ) {
     val selectedType: TaskType? get() = taskTypes.firstOrNull { it.id == selectedTypeId }
 
@@ -134,7 +136,11 @@ class MainViewModel
         fun onLaunch(request: LaunchRequest) {
             _state.update { s ->
                 if (s.taskTypes.any { it.id == request.taskTypeId }) {
-                    s.copy(selectedTypeId = request.taskTypeId, newConversation = request.newConversation)
+                    s.copy(
+                        selectedTypeId = request.taskTypeId,
+                        newConversation = request.newConversation,
+                        startRecording = request.startRecording,
+                    )
                 } else {
                     s.copy(shareError = UiText.Res(R.string.task_type_unavailable))
                 }
@@ -143,6 +149,10 @@ class MainViewModel
 
         fun consumeNewConversation() {
             _state.update { it.copy(newConversation = false) }
+        }
+
+        fun consumeStartRecording() {
+            _state.update { it.copy(startRecording = false) }
         }
 
         fun consumeShareError() {

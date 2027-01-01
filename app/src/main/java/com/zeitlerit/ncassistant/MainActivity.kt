@@ -75,6 +75,8 @@ class MainActivity : ComponentActivity() {
         savedInstanceState?.getBundle(KEY_SHARED)?.let { sharedContent.value = SharedContent.fromBundle(it) }
         savedInstanceState?.getBundle(KEY_LAUNCH)?.let { launchRequest.value = LaunchRequest.fromBundle(it) }
         handleIntent(intent)
+        // Recreated or restored: the tap that asked for a recording was earlier.
+        if (savedInstanceState != null) dropRecordingRequest()
         // The first read decrypts the stored credentials (Android Keystore): not on the main
         // thread. Until it is known whether someone is signed in, nothing is drawn (the window
         // background shows); it is usually already cached by AssistantApplication.
@@ -91,7 +93,11 @@ class MainActivity : ComponentActivity() {
                 AppNavHost(
                     isLoggedIn = loggedIn,
                     sessionExpired = sessionExpired,
-                    onLoggedIn = sessionMonitor::acknowledge,
+                    onLoggedIn = {
+                        sessionMonitor.acknowledge()
+                        // Signing in took a while: open the task, but don't surprise with a live microphone.
+                        dropRecordingRequest()
+                    },
                     shared = shared,
                     onSharedConsumed = { sharedContent.value = null },
                     launch = launch,
@@ -105,6 +111,16 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIntent(intent)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Left while the task types were still loading: don't start recording on return.
+        dropRecordingRequest()
+    }
+
+    private fun dropRecordingRequest() {
+        launchRequest.value = launchRequest.value?.copy(startRecording = false)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

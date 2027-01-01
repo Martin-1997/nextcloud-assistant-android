@@ -10,6 +10,8 @@
     <string name="login_session_expired">Votre session a pris fin : le mot de passe d\'application a été révoqué ou le compte a été supprimé. Veuillez vous reconnecter.</string>
     <string name="share_unsupported_file">Aucune tâche de ce serveur ne peut traiter ce fichier</string>
     <string name="task_type_unavailable">Cette tâche n\'est pas disponible sur ce serveur</string>
+    <string name="record_and_transcribe">Enregistrer et transcrire</string>
+    <string name="widget_description">Démarrer une conversation ou enregistrer de la voix à transcrire</string>
     <string name="login_unencrypted_warning">Cette adresse utilise http:// : votre mot de passe et tout ce que vous envoyez transiteraient sans chiffrement sur Internet. Utilisez https:// sauf si le serveur est sur votre réseau local.</string>
     <string name="login_unencrypted_continue">Se connecter sans chiffrement</string>
     <string name="common_retry">Réessayer</string>
