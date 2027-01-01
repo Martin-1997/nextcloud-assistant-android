@@ -1,0 +1,8 @@
+• Mehrere Konten nutzen und zwischen ihnen wechseln
+• Unterhaltungen und Aufgabenverlauf offline lesen
+• Bilder, Audio und Dokumente in die App teilen
+• Widget, Kachel in den Schnelleinstellungen und App-Shortcuts
+• 8 weitere Sprachen
+• Auf dem Handy installierte Zertifikate werden akzeptiert, Warnung vor unverschlüsselter Anmeldung
+• Anmeldedaten sicherer gespeichert
+• Weniger Akku- und Speicherverbrauch
