@@ -39,7 +39,7 @@ class AuthInterceptor
                 // itself, so only the path of the original request is used. The SSO
                 // library adds OCS-APIRequest itself and fails if it is already present.
                 return ssoNetworkClient
-                    .execute(original.newBuilder().header("Accept", "application/json").build())
+                    .execute(original.newBuilder().header("Accept", "application/json").build(), credentials.ssoAccountName)
                     .also { report(it, credentials) }
             }
 

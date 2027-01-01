@@ -66,6 +66,59 @@ class CredentialStoreTest {
     }
 
     @Test
+    fun `several accounts survive a restart and signing out removes only the active one`() {
+        store().save(alice)
+        store().save(bob)
+        assertEquals(bob, store().load())
+
+        store().select(alice.accountId)
+        assertEquals(alice, store().load())
+        assertEquals(listOf(alice, bob), store().accounts())
+
+        store().clear()
+        assertEquals(bob, store().load())
+        assertEquals(listOf(bob), store().accounts())
+
+        store().clear()
+        assertNull(store().load())
+        assertFalse(file.exists())
+    }
+
+    @Test
+    fun `logging in again replaces the account instead of adding it twice`() {
+        store().save(alice)
+        store().save(bob)
+        val renewed = alice.copy(appPassword = "new-password")
+
+        store().save(renewed)
+
+        assertEquals(listOf(renewed, bob), store().accounts())
+        assertEquals(renewed, store().load())
+    }
+
+    @Test
+    fun `selecting an unknown account changes nothing`() {
+        store().save(alice)
+
+        store().select("nobody@https://cloud.example.com")
+
+        assertEquals(alice, store().load())
+    }
+
+    @Test
+    fun `the file of a single account is still read`() {
+        // What the app wrote before it supported several accounts.
+        KeystoreFile(file, "credentials").write(
+            """{"serverUrl":"https://cloud.example.com","username":"carol","appPassword":"pw"}""".encodeToByteArray(),
+        )
+        val carol = Credentials("https://cloud.example.com", "carol", "pw")
+        assertEquals(carol, store().load())
+
+        store().save(alice)
+        assertEquals(listOf(carol, alice), store().accounts())
+    }
+
+    @Test
     fun `clearing signs out for good`() {
         store().save(alice)
 

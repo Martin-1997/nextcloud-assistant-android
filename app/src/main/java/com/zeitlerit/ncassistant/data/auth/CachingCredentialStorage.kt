@@ -24,6 +24,10 @@ class CachingCredentialStorage(
     @Volatile
     private var cached: Credentials? = null
 
+    /** Null until needed. */
+    @Volatile
+    private var cachedAccounts: List<Credentials>? = null
+
     override fun load(): Credentials? {
         if (loaded) return cached
         synchronized(lock) {
@@ -35,19 +39,23 @@ class CachingCredentialStorage(
         }
     }
 
-    override fun save(credentials: Credentials) {
-        synchronized(lock) {
-            delegate.save(credentials)
-            cached = credentials
-            loaded = true
-        }
+    override fun accounts(): List<Credentials> {
+        cachedAccounts?.let { return it }
+        return synchronized(lock) { cachedAccounts ?: delegate.accounts().also { cachedAccounts = it } }
     }
 
-    override fun clear() {
+    override fun save(credentials: Credentials) = write { delegate.save(credentials) }
+
+    override fun select(accountId: String) = write { delegate.select(accountId) }
+
+    override fun clear() = write { delegate.clear() }
+
+    private fun write(change: () -> Unit) {
         synchronized(lock) {
-            delegate.clear()
-            cached = null
+            change()
+            cached = delegate.load()
             loaded = true
+            cachedAccounts = null
         }
     }
 }

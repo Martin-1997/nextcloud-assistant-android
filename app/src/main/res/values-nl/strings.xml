@@ -12,6 +12,8 @@
     <string name="task_type_unavailable">Deze taak is niet beschikbaar op deze server</string>
     <string name="record_and_transcribe">Opnemen en transcriberen</string>
     <string name="widget_description">Begin een gesprek of neem spraak op om te transcriberen</string>
+    <string name="accounts">Accounts</string>
+    <string name="add_account">Account toevoegen</string>
     <string name="login_unencrypted_warning">Dit adres gebruikt http://: je wachtwoord en alles wat je verstuurt gaat onversleuteld over het internet. Gebruik https://, tenzij de server in je lokale netwerk staat.</string>
     <string name="login_unencrypted_continue">Inloggen zonder versleuteling</string>
     <string name="common_retry">Opnieuw</string>

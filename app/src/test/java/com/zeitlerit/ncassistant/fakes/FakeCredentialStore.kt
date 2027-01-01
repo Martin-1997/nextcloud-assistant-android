@@ -2,17 +2,24 @@ package com.zeitlerit.ncassistant.fakes
 
 import com.zeitlerit.ncassistant.data.auth.CredentialStorage
 import com.zeitlerit.ncassistant.data.auth.Credentials
+import com.zeitlerit.ncassistant.data.auth.StoredAccounts
 
 class FakeCredentialStore : CredentialStorage {
-    private var stored: Credentials? = null
+    private var stored = StoredAccounts()
 
     override fun save(credentials: Credentials) {
-        stored = credentials
+        stored = stored.with(credentials)
     }
 
-    override fun load(): Credentials? = stored
+    override fun load(): Credentials? = stored.active
 
     override fun clear() {
-        stored = null
+        stored = stored.withoutActive()
+    }
+
+    override fun accounts(): List<Credentials> = stored.accounts
+
+    override fun select(accountId: String) {
+        if (stored.accounts.any { it.accountId == accountId }) stored = stored.copy(activeId = accountId)
     }
 }

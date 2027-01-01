@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
             AssistantTheme(serverColors = serverColors) {
                 AppNavHost(
                     isLoggedIn = loggedIn,
+                    hasAccount = { authRepository.currentCredentials() != null },
                     sessionExpired = sessionExpired,
                     onLoggedIn = {
                         sessionMonitor.acknowledge()

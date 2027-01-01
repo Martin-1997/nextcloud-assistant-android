@@ -24,7 +24,11 @@ import javax.inject.Singleton
  *  unit test with a fake, instead of needing a real Android [Context] just
  *  to satisfy NextcloudSsoManager's constructor. */
 interface SsoAccountManager {
+    /** Removes everything stored for any SSO account. */
     fun clearAccount()
+
+    /** Removes one of several SSO accounts; null is the library's "current" one. */
+    fun removeAccount(name: String?)
 }
 
 /** The subset of [NextcloudSsoManager] that LoginViewModel needs — split out
@@ -109,6 +113,18 @@ class NextcloudSsoManager
                 .commit()
         }
 
+        override fun removeAccount(name: String?) {
+            val accountName =
+                name ?: runCatching { SingleAccountHelper.getCurrentSingleSignOnAccount(context).name }.getOrNull() ?: return
+            ssoNetworkClient.reset(accountName)
+            // The library has no call for this; the key is its AccountImporter.getPrefKeyForAccount.
+            AccountImporter
+                .getSharedPreferences(context)
+                .edit()
+                .remove("PREF_ACCOUNT_STRING$accountName")
+                .commit()
+        }
+
         /** Launches the library's account chooser. Its result arrives later,
          *  via [handleActivityResult] — see this class's kdoc. */
         override fun pickAccount(activity: Activity) {
@@ -140,13 +156,15 @@ class NextcloudSsoManager
                     activity,
                     object : AccountImporter.IAccountAccessGranted {
                         override fun accountAccessGranted(account: SingleSignOnAccount) {
-                            SingleAccountHelper.commitCurrentAccount(activity, account.name)
+                            // Not committed as the library's "current" account: requests name their
+                            // account, and a login from before that still relies on the current one.
                             val credentials =
                                 Credentials(
                                     serverUrl = account.url,
                                     username = account.userId,
                                     appPassword = account.token,
                                     isSso = true,
+                                    ssoAccountName = account.name,
                                 )
                             _events.tryEmit(SsoEvent.AccountPicked(credentials))
                         }
