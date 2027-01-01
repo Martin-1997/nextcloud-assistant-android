@@ -12,6 +12,7 @@ import com.zeitlerit.ncassistant.domain.ServerInfo
 import com.zeitlerit.ncassistant.domain.ShareRouting
 import com.zeitlerit.ncassistant.domain.TaskType
 import com.zeitlerit.ncassistant.ui.common.UiText
+import com.zeitlerit.ncassistant.ui.launch.LaunchRequest
 import com.zeitlerit.ncassistant.ui.share.SharedContent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,8 +31,10 @@ data class MainUiState(
     val serverUrl: String? = null,
     /** Text or files shared into the app from another app, to prefill the next form. */
     val shared: SharedContent? = null,
-    /** Shared files no task type on the server can take. */
+    /** Shared files no task type on the server can take, or a shortcut to a task type it doesn't have. */
     val shareError: UiText? = null,
+    /** The app was opened to start a new conversation. */
+    val newConversation: Boolean = false,
 ) {
     val selectedType: TaskType? get() = taskTypes.firstOrNull { it.id == selectedTypeId }
 
@@ -125,6 +128,21 @@ class MainViewModel
 
         fun consumeShared() {
             _state.update { it.copy(shared = null) }
+        }
+
+        /** The app was opened at a task type, e.g. from a launcher shortcut. */
+        fun onLaunch(request: LaunchRequest) {
+            _state.update { s ->
+                if (s.taskTypes.any { it.id == request.taskTypeId }) {
+                    s.copy(selectedTypeId = request.taskTypeId, newConversation = request.newConversation)
+                } else {
+                    s.copy(shareError = UiText.Res(R.string.task_type_unavailable))
+                }
+            }
+        }
+
+        fun consumeNewConversation() {
+            _state.update { it.copy(newConversation = false) }
         }
 
         fun consumeShareError() {

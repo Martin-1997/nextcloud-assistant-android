@@ -23,6 +23,7 @@ All AI processing happens on your own Nextcloud server, using the providers your
 - Task types grouped by category, with the provider that processes them
 - History per task type, cancel, "notify me when ready" (Nextcloud notification, can be withdrawn)
 - "Share → Nextcloud Assistant" from any app
+- App shortcuts (long press on the icon): new conversation and your most used task types
 - Login like the Nextcloud Files app: **Login Flow v2** or **SSO with the Files app account**
 - Server theming color
 

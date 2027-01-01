@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher shortcuts that are always there; the most used task types are added at runtime (LauncherTaskShortcuts). src/debug has a copy with the debug build's package name, which can't be a placeholder here. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_chat"
+        android:enabled="true"
+        android:icon="@mipmap/ic_shortcut_chat"
+        android:shortcutShortLabel="@string/new_conversation">
+        <intent
+            android:action="com.zeitlerit.ncassistant.action.OPEN_TASK_TYPE"
+            android:targetPackage="com.zeitlerit.ncassistant"
+            android:targetClass="com.zeitlerit.ncassistant.MainActivity">
+            <extra android:name="com.zeitlerit.ncassistant.extra.TASK_TYPE" android:value="chatty-llm" />
+            <extra android:name="com.zeitlerit.ncassistant.extra.NEW_CONVERSATION" android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>
